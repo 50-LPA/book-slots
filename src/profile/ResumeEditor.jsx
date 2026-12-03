@@ -9,6 +9,7 @@ import {
   SECTIONS, datesProblem, emailProblem, moveItem, phoneProblem,
 } from './resume.js'
 import { totalMonths } from './career.js'
+import { atsScore } from './ats.js'
 import { titleCase } from './options.js'
 import { Button, CardHeader } from './ui.jsx'
 import { ICONS, Icon } from './icons.jsx'
@@ -44,6 +45,7 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
   const [saving, setSaving] = useState(false)
   const [fontTick, setFontTick] = useState(0)
   const [pane, setPane] = useState('edit') // phones: editor or preview
+  const [pages, setPages] = useState(0)
   const dirty = JSON.stringify(d) !== JSON.stringify(saved) // a new, prefilled resume counts as unsaved (Save is enabled)
   const edited = dirty && JSON.stringify(d) !== JSON.stringify(init) // …but only real edits (not the profile's) warn on leaving or keep a draft
   const shown = useDeferredValue(d) // the preview catches up without slowing typing
@@ -67,7 +69,7 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
     stage.style.height = root.offsetHeight * s + 'px'
   }
   useLayoutEffect(() => {
-    paginate(pagesRef.current, shown)
+    setPages(paginate(pagesRef.current, shown))
     layoutPreview()
   }, [shown, fontTick, pane]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -162,7 +164,7 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
       const keys = (txt) => lines(txt).map((l) => l.split(':')[0].trim())
       const insert = f.insert === 'keys'
         ? [...(COMMON_STACK_KEYS.some((k) => !keys(v).includes(k)) ? [ALL_KEYS] : []), ...STACK_KEYS.filter((k) => !keys(v).includes(k))]
-        : [...(list === 'experience' ? techDuties(tech) : []), ...f.insert].filter((l) => !has.includes(l))
+        : [...(list === 'experience' ? techDuties(tech) : []), ...f.insert(tech)].filter((l) => !has.includes(l))
       const pick = (x) => put(f.insert !== 'keys' ? appendLine(v, x)
         : x === ALL_KEYS ? COMMON_STACK_KEYS.filter((k) => !keys(v).includes(k)).reduce((t, k) => appendLine(t, stackLine(k, d)), v)
         : appendLine(v, stackLine(x, d)))
@@ -259,7 +261,7 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
             </div>
           </Section>
 
-          <Points k="summary" id="rb-summary" title="Summary" hint={`minimum ${SUMMARY_MIN} points`} addLabel="+ Add point" extra={[experienceLine(d.designation, months)]} {...{ d, setAt, add, del }} />
+          <Points tech={tech} k="summary" id="rb-summary" title="Summary" hint={`minimum ${SUMMARY_MIN} points`} addLabel="+ Add point" extra={[experienceLine(d.designation, months)]} {...{ d, setAt, add, del }} />
 
           {Object.entries(LISTS).map(([list, { title, one, fields }]) => (
             <Section key={list} id={'rb-' + list} title={title} count={d[list].length}>
@@ -301,7 +303,7 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
             </Section>
           ))}
 
-          <Points k="achievements" id="rb-achievements" title="Achievements" hint="optional" addLabel="+ Add achievement" {...{ d, setAt, add, del }} />
+          <Points tech={tech} k="achievements" id="rb-achievements" title="Achievements" hint="optional" addLabel="+ Add achievement" {...{ d, setAt, add, del }} />
 
           <Section id="rb-about" title="About myself">
             <div className="grid gap-2.5 xl:grid-cols-2">
@@ -347,6 +349,13 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
             </div>
             <SectionsMenu d={d} setD={setD} />
           </div>
+          <AtsPanel d={shown} pages={pages} onFix={(c) => {
+            // Fills what the stack can; what only the candidate knows (phone, email, degree…) opens that section instead.
+            const next = c.fix?.(d, { tech, months })
+            if (next && JSON.stringify(next) !== JSON.stringify(d)) { setD(next); toast(`Fixed: ${c.label}`) }
+            else if (c.at) { setPane('edit'); requestAnimationFrame(() => jump(c.at)) }
+            else toast(`${c.label}: nothing more to fix automatically.`)
+          }} />
           <p role="status" className="mb-2 text-center text-xs font-bold text-red-600 empty:hidden print:hidden">
             {ok ? '' : `Add at least ${SUMMARY_MIN} summary points to download (${filled}/${SUMMARY_MIN})`}
           </p>
@@ -362,6 +371,44 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
         <Icon d={pane === 'edit' ? ICONS.eye : ICONS.pencil} className="h-4 w-4" /> {pane === 'edit' ? 'Preview' : 'Edit'}
       </button>
     </section>
+  )
+}
+
+// Live ATS score of the preview, with the checks that lose points as tips (biggest gain first).
+function AtsPanel({ d, pages, onFix }) {
+  const { score, checks } = atsScore(d, pages)
+  const prev = useRef(score)
+  const [delta, setDelta] = useState(0)
+  useEffect(() => {
+    if (score === prev.current) return
+    setDelta(score - prev.current)
+    prev.current = score
+    const t = setTimeout(() => setDelta(0), 2500)
+    return () => clearTimeout(t)
+  }, [score])
+  const tips = checks.filter((c) => c.got < c.max).sort((a, b) => (b.max - b.got) - (a.max - a.got))
+  const tone = score >= 80 ? 'bg-green-600' : score >= 60 ? 'bg-amber-500' : 'bg-red-600'
+  return (
+    <details className="mb-2 rounded-lg bg-white px-2.5 py-1.5 text-xs shadow-sm print:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+        <b className="whitespace-nowrap text-gray-700">ATS score</b>
+        <span className="h-2 flex-1 overflow-hidden rounded-full bg-gray-200" role="meter" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100} aria-label="ATS score">
+          <span className={`block h-full transition-all duration-500 ${tone}`} style={{ width: score + '%' }} />
+        </span>
+        <b className="w-12 text-right text-gray-900" aria-live="polite">{score}/100</b>
+        <span className={`w-7 font-bold ${delta > 0 ? 'text-green-600' : 'text-red-600'}`}>{delta ? (delta > 0 ? '+' : '') + delta : ''}</span>
+        <span className="whitespace-nowrap text-brand-600">{tips.length ? `${tips.length} tips ▾` : '✓ Great'}</span>
+      </summary>
+      <ul className="mt-1.5 max-h-48 space-y-1 overflow-y-auto border-t border-gray-100 pt-1.5">
+        {tips.map((c) => (
+          <li key={c.label} className="flex items-start gap-2">
+            <span className="w-9 flex-none font-bold text-green-700">+{c.max - c.got}</span>
+            <span className="flex-1 text-gray-600"><b className="text-gray-800">{c.label}:</b> {c.tip}</span>
+            {(c.fix || c.at) && <button type="button" onClick={() => onFix(c)} className="flex-none font-bold text-brand-600 hover:underline">Fix</button>}
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
 
@@ -391,8 +438,9 @@ function SectionsMenu({ d, setD }) {
 }
 
 // Single-line point list (summary, achievements): `min` rows always shown, the first `required` ones must be filled.
-function Points({ k, id: sectionId, title, hint, addLabel, extra = [], d, setAt, add, del }) {
-  const { min, required, label, list } = POINTS[k]
+function Points({ k, tech, id: sectionId, title, hint, addLabel, extra = [], d, setAt, add, del }) {
+  const { min, required, label, list: ready } = POINTS[k]
+  const list = ready(tech)
   const id = useId()
   const unused = [...extra, ...list].filter((l) => l && !d[k].includes(l))
   return (

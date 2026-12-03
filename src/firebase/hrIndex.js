@@ -3,12 +3,16 @@
 // here without reading again.
 import { doc, getDoc } from 'firebase/firestore';
 import { db, callFunction } from './firebase';
+import { canonicalTech } from '../data/technologies';
+
+// Older spellings in saved HRs (".Net Developer", "react") → the shared technology list's labels.
+const withTech = (h) => h && { ...h, technology: canonicalTech(h.technology) };
 
 let list = null; // Promise<items>, newest first
 export function getHrIndex({ fresh = false } = {}) {
   if (fresh || !list) {
     list = getDoc(doc(db, 'hrIndex', 'all'))
-      .then((s) => (s.exists() ? JSON.parse(s.data().json || '[]') : []))
+      .then((s) => (s.exists() ? JSON.parse(s.data().json || '[]').map(withTech) : []))
       .catch((err) => {
         list = null;
         throw err;
@@ -37,7 +41,7 @@ export async function saveHr(action, payload) {
 let mineList = null;
 export function getMyHrs({ fresh = false } = {}) {
   if (fresh || !mineList) {
-    mineList = callFunction('hrs', 'mine')({}).then(({ data }) => data.hrs || []).catch((err) => {
+    mineList = callFunction('hrs', 'mine')({}).then(({ data }) => (data.hrs || []).map(withTech)).catch((err) => {
       mineList = null;
       throw err;
     });

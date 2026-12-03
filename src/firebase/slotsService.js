@@ -18,6 +18,7 @@ import {
   normalizeCandidateMobile,
   slotMatchesCandidateKeys,
 } from '../utils/candidateIdentity';
+import { canonicalTech } from '../data/technologies';
 
 // Use the same collection as the existing app so both UIs
 // operate on the shared events data.
@@ -157,7 +158,7 @@ export function slotToCalendarEvent(slot) {
   );
   const extendedProps = {
     company: slot.company || slot.companyName || '',
-    technology: slot.technology || '',
+    technology: canonicalTech(slot.technology),
     candidateName: slot.candidateName || slot.name || '',
     candidateMobile,
     status: slot.status || '',
@@ -689,7 +690,7 @@ export function slotDocToUI(docSnapshot) {
     hrEmail: data.hrEmail || '',
     hrMobile: data.hrMobile || '',
     company,
-    technology: data.technology || '',
+    technology: canonicalTech(data.technology),
     round: data.round || data.interviewRound || '',
     date: slotDate,
     startHour,

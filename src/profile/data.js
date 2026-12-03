@@ -14,6 +14,7 @@ import { auth } from '../firebase/firebase'
 import { confirmAsk, toast } from './toast.jsx'
 import { mergeRows } from './list.js'
 import { titleCase } from './options.js'
+import { canonicalTechs } from '../data/technologies.js'
 
 // Admission profile records (collection admissionProfiles); linked to book-slots candidates by `phone` == candidates.mobile.
 const candidates = collection(db, 'admissionProfiles')
@@ -77,7 +78,8 @@ export const DRAFT = 'admission-profile:resume-draft:'
 
 // Every record entering the app (server, local copy, single fetch) gets its name in title case, so every screen shows it so.
 // Lists and filters read visitDates/companies as arrays: minimal profiles (created by a candidate's first resume save) have neither.
-function named(r) { return r && { visitDates: [], companies: [], ...r, name: titleCase(r.name) } }
+// Every profile read goes through here: older technology spellings ("JAVA", "Tech Supp") become the shared list's labels.
+function named(r) { return r && { visitDates: [], companies: [], ...r, name: titleCase(r.name), tech: canonicalTechs(r.tech) } }
 const toRow = (d) => named({ id: d.id, ...d.data() })
 const newest = (rows, since) => rows.reduce((m, r) => (r.updatedAt && (!m || r.updatedAt.valueOf() > m.valueOf()) ? r.updatedAt : m), since)
 

@@ -379,13 +379,13 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
 
         {/* Technology + Experience */}
         <section className="flex mobile:flex-col mobile:gap-7">
-          <div className="w-[78mm] mobile:w-full">
+          <div className="min-w-0 flex-1 pr-[6mm] mobile:pr-0">
             <h2 className="mb-[2.6mm] font-bold underline underline-offset-2">CAREER TECHNOLOGY</h2>
-            {/* 7 rows × 2 columns, filled top-to-bottom then left-to-right */}
-            <ul className="grid grid-flow-col grid-cols-[auto_auto] grid-rows-7 justify-start gap-x-[6mm] gap-y-[3.5mm]">
+            {/* 7 rows × 2 columns, filled top-to-bottom then left-to-right; a long label wraps instead of overflowing the 78mm column */}
+            <ul className="grid grid-flow-col grid-cols-[auto_auto] grid-rows-[repeat(7,auto)] justify-start gap-x-[6mm] gap-y-[3.5mm]">
               {TECH.map((t) => (
                 <li key={t}>
-                  <label className="flex items-center gap-[2mm] whitespace-nowrap">
+                  <label className="flex items-center gap-[2mm]">
                     <input
                       type="checkbox"
                       checked={f.tech.includes(t)}
@@ -402,7 +402,7 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
             </ul>
           </div>
 
-          <div className="flex-1">
+          <div className="flex-none">
             <h2 className="mb-[2.6mm] font-bold underline underline-offset-2">EXPERIENCE SUMMARY</h2>
             <div className="flex items-baseline gap-[1.5mm]">
               Total Experience :
@@ -410,11 +410,11 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
               <SmallNum value={f.expMonths} onChange={set('expMonths')} max={11} /> Months
             </div>
 
-            <table className="mt-[3.5mm] w-[120mm] table-fixed border-collapse border-[1.5px] border-black text-center mobile:w-full">
+            <table className="mt-[3.5mm] w-[108mm] table-fixed border-collapse border-[1.5px] border-black text-center mobile:w-full">
               <colgroup>
-                <col className="w-[32mm] mobile:w-auto" />
-                <col className="w-[23mm] mobile:w-auto" />
-                <col className="w-[24mm] mobile:w-auto" />
+                <col className="w-[29mm] mobile:w-auto" />
+                <col className="w-[21mm] mobile:w-auto" />
+                <col className="w-[22mm] mobile:w-auto" />
                 <col />
               </colgroup>
               <tbody>

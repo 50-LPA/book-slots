@@ -5,7 +5,7 @@ export const titleCase = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLo
 export const resumeSaved = (r) => r.resumeAt?.toDate?.().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) ?? ''
 
 // Order = 7×2 grid on the sheet, filled column by column (first 7 left, rest right).
-export const TECH = ['Python', 'JAVA', '.NET', 'Node.JS', 'PHP', 'ReactJS', 'Cyber Security', 'Other', 'Tech Supp', 'BA', 'Data Engg', 'UI/UX', 'DevOps (AWS, GCP, AZURE)', 'Testing (Auto, Manual)']
+export { TECHNOLOGIES as TECH } from '../data/technologies.js' // the one shared list
 export const PHASES = [['inquiry', 'Inquiry'], ['confirmed', 'Confirmed']]
 // Pass-outs: any number of { type, date: 'YYYY-MM', start? }. `passOut` (career start for the timeline, gaps, resume) is
 // the one marked start (if its date is complete), else the latest complete one. A record from before the list had one passOut: it opens as that Graduation.

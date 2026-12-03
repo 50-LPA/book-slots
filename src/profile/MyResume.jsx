@@ -5,15 +5,14 @@ import { addDoc, collection, serverTimestamp } from 'firebase/firestore/lite'
 import { normalizeMobile } from '../firebase/firebase'
 import { db, withTimeout } from './firebase.js'
 import { getMine, getResume, rememberMine, saveResume } from './data.js'
-import { TECH, titleCase } from './options.js'
+import { titleCase } from './options.js'
+import { techOf } from '../data/technologies.js'
 import { Card, Loading } from './ui.jsx'
 import { Toaster } from './toast.jsx'
 import { isQuotaError } from '../utils/quota'
 const ResumeEditor = lazy(() => import('./ResumeEditor.jsx'))
 
 const DRAFT = 'admission-profile:my-resume-draft:'
-// Book-slots technology names → the resume's ("Java" → "JAVA", ".Net" → ".NET"); unknown ones are left out.
-const toTech = (list = []) => [...new Set(list.map((t) => TECH.find((x) => x.toLowerCase() === String(t).trim().toLowerCase())).filter(Boolean))]
 
 // candidate: the book-slots candidate record (name, mobile, technologies), used when no profile exists yet.
 export default function MyResume({ mobile, candidate, onBack }) {
@@ -48,7 +47,7 @@ export default function MyResume({ mobile, candidate, onBack }) {
 
   // The logged-in candidate's own details (book-slots login record) on top of their saved profile (jobs, pass-out year).
   // "Pull from profile" in the editor copies these into the resume, including email and technology stack.
-  const loginTech = toTech(candidate?.technologies)
+  const loginTech = techOf(candidate)
   const person = data && {
     companies: [],
     ...data.profile,

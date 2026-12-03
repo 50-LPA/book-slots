@@ -12,10 +12,7 @@ import {
   slotMatchesCandidateKeys,
 } from '../utils/candidateIdentity';
 import { isCandidateInterviewOlderThanTwoWeeks, fetchCandidateEventsFromFirestore } from '../utils/candidateStatus';
-
-function normaliseKey(value) {
-  return String(value || '').trim().toLowerCase();
-}
+import { canonicalTech, canonicalTechs } from '../data/technologies';
 
 const MAX_DURATION_MINS = 180;
 
@@ -122,10 +119,7 @@ export default function BookSlot({
   }, []);
 
   const techOptions = useMemo(() => {
-    const list = Array.isArray(candidateTechnologies)
-      ? candidateTechnologies.map((t) => String(t || '').trim()).filter(Boolean)
-      : [];
-    return [...new Set(list)];
+    return canonicalTechs(candidateTechnologies);
   }, [candidateTechnologies]);
   const isTechnologyRestricted = techOptions.length > 0;
 
@@ -304,7 +298,7 @@ export default function BookSlot({
     const tech = String(hrTechnology || '').trim();
     if (!tech) return '';
     if (!isTechnologyRestricted) return tech;
-    const match = techOptions.find((t) => normaliseKey(t) === normaliseKey(tech));
+    const match = techOptions.find((t) => t === canonicalTech(tech));
     return match || techOptions[0] || '';
   };
 
@@ -337,7 +331,7 @@ export default function BookSlot({
   const selectedHR = hrList.find((h) => String(h.id) === String(form.hr));
   const filteredHR = hrList.filter((h) => {
     if (isTechnologyRestricted && form.technology) {
-      if (normaliseKey(h.technology) !== normaliseKey(form.technology)) return false;
+      if (canonicalTech(h.technology) !== canonicalTech(form.technology)) return false;
     }
     if (!hrQuery) return true;
     const q = hrQuery.toLowerCase();

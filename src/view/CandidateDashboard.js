@@ -38,6 +38,7 @@ import { CandidateProfileEditForm } from '../pages/CandidateProfileEdit';
 import { useAuth } from '../context/AuthContext';
 import { mayLeave, navigated } from '../profile/unsaved.js';
 import PaginationBar from '../Components/PaginationBar';
+import { canonicalTechs, techOf } from '../data/technologies';
 
 // Candidate's own resume (editor + preview), from src/profile; loaded only when the tab opens.
 const MyResume = lazy(() => import('../profile/MyResume.jsx'));
@@ -1642,22 +1643,7 @@ export default function CandidateDashboard() {
     let cancelled = false;
     let unsubSnapshot = null;
 
-    const normaliseTechnologies = (data) => {
-      if (!data) return [];
-      if (Array.isArray(data.technologies)) {
-        return data.technologies.map((t) => String(t || '').trim()).filter(Boolean);
-      }
-      if (Array.isArray(data.technology)) {
-        return data.technology.map((t) => String(t || '').trim()).filter(Boolean);
-      }
-      if (typeof data.technology === 'string' && data.technology.trim()) {
-        return data.technology
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean);
-      }
-      return [];
-    };
+    const normaliseTechnologies = (data) => techOf(data);
 
     const loadUserName = async () => {
       try {
@@ -1665,7 +1651,7 @@ export default function CandidateDashboard() {
         const parsed = raw ? JSON.parse(raw) : null;
         const cachedName = (parsed?.name || '').trim();
         const cachedTechs = Array.isArray(parsed?.technologies)
-          ? parsed.technologies.map((t) => String(t || '').trim()).filter(Boolean)
+          ? canonicalTechs(parsed.technologies)
           : [];
         if (cachedTechs.length) setCandidateTechnologies(cachedTechs);
         if (cachedName) {

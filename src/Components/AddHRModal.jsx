@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { checkHrDuplicates } from '../firebase/hrService';
 import { JOB_TYPES, validateHr } from '../utils/hrValidation.mjs';
+import { TECHNOLOGIES, canonicalTech, canonicalTechs } from '../data/technologies';
 
 function formatTechLabel(value) {
   const s = String(value || '').trim();
@@ -37,7 +38,7 @@ const fromHr = (hr) => {
   return {
     name: hr.name || '',
     email: hr.email || '',
-    technology: hr.technology || '',
+    technology: canonicalTech(hr.technology),
     mobile: String(hr.mobile || '').replace(/\D/g, '').slice(-10),
     jobType: JOB_TYPES.includes(jobType) ? jobType : '',
     company: hr.company || '',
@@ -66,8 +67,7 @@ export default function AddHRModal({
     const opts = Array.isArray(technologyOptions)
       ? technologyOptions.map((t) => String(t || '').trim()).filter(Boolean)
       : [];
-    if (opts.length) return [...new Set(opts)];
-    return ['react', 'node', 'java'];
+    return opts.length ? canonicalTechs(opts) : TECHNOLOGIES;
   }, [technologyOptions]);
 
   // If options are restricted, ensure selected value stays valid (on open / when options load)

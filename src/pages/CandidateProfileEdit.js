@@ -12,6 +12,7 @@ import {
   validateSelection,
   SELECTION_FIELD_LABELS,
 } from '../Components/CandidateSelectionFields';
+import { techOf } from '../data/technologies';
 
 // profile: the dashboard's live candidate record (listener), so opening this page reads nothing; queried without it.
 export function CandidateProfileEditForm({ userName = '', hrs = [], profile = null, onBack, onLogout }) {
@@ -56,14 +57,7 @@ export function CandidateProfileEditForm({ userName = '', hrs = [], profile = nu
         }
 
         const data = d.data() || {};
-        const techs = Array.isArray(data.technologies)
-          ? data.technologies
-          : Array.isArray(data.technology)
-            ? data.technology
-            : String(data.technology || '')
-                .split(',')
-                .map((t) => t.trim())
-                .filter(Boolean);
+        const techs = techOf(data);
 
         if (!cancelled) {
           setCandidateDocId(d.id);

@@ -71,8 +71,8 @@ import {
   selectionPayload,
   validateSelection,
   SelectedDetailsView,
-  EDIT_TECH_OPTIONS,
 } from '../Components/CandidateSelectionFields';
+import { TECHNOLOGIES, canonicalTech, techOf } from '../data/technologies';
 import PaginationBar from '../Components/PaginationBar';
 
 function escapeCsvCell(value) {
@@ -110,20 +110,7 @@ function normaliseRoundLabelAdmin(raw) {
   return r;
 }
 
-// Normalise legacy technology labels for admin dropdowns
-function normaliseTechLabelAdmin(raw) {
-  const v = String(raw || '').trim();
-  const lower = v.toLowerCase();
-  if (lower === '.net devloper' || lower === 'dot net' || lower === '.net') {
-    return '.Net';
-  }
-  if (lower === 'devops(awg)' || lower === 'devops awg') {
-    return 'DevOps (AWS)';
-  }
-  return v;
-}
-
-const CANDIDATE_TECH_OPTIONS = EDIT_TECH_OPTIONS;
+const CANDIDATE_TECH_OPTIONS = TECHNOLOGIES;
 
 function startOfLocalDay(date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -887,8 +874,6 @@ function AdminCandidatesTable({
 const mobilePassword = (mobile) => (mobile.length === 10 ? `${mobile.slice(-5)}@` : '');
 
 // Admission profile tech names that are spelled differently in the candidate list; the rest match case-insensitively.
-const PROFILE_TECH = { reactjs: 'React Devloper', 'tech supp': 'App Support', 'cyber security': 'Security', ba: 'Busness Analyst' };
-
 function AdminAddCandidateForm({ onBack, onSubmit }) {
   const [form, setForm] = useState({
     name: '',
@@ -996,9 +981,8 @@ function AdminAddCandidateForm({ onBack, onSubmit }) {
   const fillFromProfile = (p) => {
     const tech = [], unmatched = [];
     for (const t of p.tech || []) {
-      const key = String(t).trim().toLowerCase();
-      const opt = PROFILE_TECH[key] || techOptions.find((o) => o.toLowerCase() === key);
-      if (opt) { if (!tech.includes(opt)) tech.push(opt); } else unmatched.push(t);
+      const opt = canonicalTech(t); // profiles and candidates share one list
+      if (TECHNOLOGIES.includes(opt) && opt !== 'Other') { if (!tech.includes(opt)) tech.push(opt); } else unmatched.push(t);
     }
     const years = Number(p.expYears) || 0, months = Number(p.expMonths) || 0;
     const mobile = sanitizeCandidateMobileInput(String(p.phone || ''));
@@ -1450,9 +1434,7 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
     mobile: candidate?.mobile || '',
     experience: candidate?.experience || '',
     password: '',
-    technology: Array.isArray(candidate?.technologies)
-      ? candidate.technologies.map((t) => normaliseTechLabelAdmin(t))
-      : [],
+    technology: techOf(candidate),
     referredBy: candidate?.referredBy || 'Viraj Kadam Sir',
     ...selectionFormFromDoc(candidate || {}),
   });
@@ -1484,9 +1466,7 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
         mobile: candidate.mobile || '',
         experience: candidate.experience || '',
         password: prev.password,
-        technology: Array.isArray(candidate.technologies)
-          ? candidate.technologies.map((t) => normaliseTechLabelAdmin(t))
-          : [],
+        technology: techOf(candidate),
         referredBy: candidate.referredBy || 'Viraj Kadam Sir',
         ...selectionFormFromDoc(candidate || {}),
       }));
@@ -2714,12 +2694,7 @@ function AdminHRsTable({
       .filter((c) => c);
     return [...new Set(values)].sort((a, b) => a.localeCompare(b));
   }, [hrs]);
-  const techOptions = useMemo(() => {
-    const values = hrs
-      .map((h) => (h.technology || '').trim())
-      .filter((t) => t);
-    return [...new Set(values)].sort((a, b) => a.localeCompare(b));
-  }, [hrs]);
+  const techOptions = TECHNOLOGIES;
   const jobTypeOptions = useMemo(() => {
     const values = hrs
       .map((h) => (h.jobType || '').trim())
@@ -2763,7 +2738,7 @@ function AdminHRsTable({
     const norm = (v) => String(v || '').trim().toLowerCase();
     return hrs.filter((hr) => {
       if (companyFilter && norm(hr.company) !== norm(companyFilter)) return false;
-      if (techFilter && norm(hr.technology) !== norm(techFilter)) return false;
+      if (techFilter && canonicalTech(hr.technology) !== techFilter) return false;
       if (jobTypeFilter && norm(hr.jobType) !== norm(jobTypeFilter)) return false;
       if (addedByFilter && norm(hr.addedBy) !== norm(addedByFilter)) return false;
       return true;
@@ -3002,7 +2977,7 @@ function AdminHRsTable({
               className="flex items-center h-8 w-32 sm:w-40 rounded-full border border-slate-200 bg-white px-3 text-[11px] sm:text-xs text-slate-700 justify-between"
             >
               <span className="truncate">
-                {techFilter ? toTitleCase(techFilter) : 'Technology'}
+                {techFilter || 'Technology'}
               </span>
               <span className="flex items-center gap-1 ml-2">
                 {techFilter && (
@@ -3055,7 +3030,7 @@ function AdminHRsTable({
                         : 'hover:bg-slate-50 text-slate-700'
                     }`}
                   >
-                    {toTitleCase(opt)}
+                    {opt}
                   </button>
                 ))}
               </div>
@@ -3249,7 +3224,7 @@ function AdminHRsTable({
                   {toTitleCase(hr.name || '')}
                 </p>
                 <p className="text-xs text-slate-600">
-                  {[toTitleCase(hr.company || ''), toTitleCase(hr.technology || ''), toTitleCase(hr.jobType || '')].filter(Boolean).join(' · ') || '-'}
+                  {[toTitleCase(hr.company || ''), hr.technology, toTitleCase(hr.jobType || '')].filter(Boolean).join(' · ') || '-'}
                 </p>
               </div>
               {hrActions(hr)}
@@ -3319,7 +3294,7 @@ function AdminHRsTable({
                   {toTitleCase(hr.company || '')}
                 </td>
                 <td className="px-3 py-2 text-slate-700 border-r border-slate-200">
-                  {toTitleCase(hr.technology || '')}
+                  {hr.technology}
                 </td>
                 <td className="px-3 py-2 text-slate-700 border-r border-slate-200">
                   {toTitleCase(hr.jobType || '')}
@@ -4710,17 +4685,8 @@ export default function AdminDashboard() {
         const list = docs.map((docSnap) => {
           const d = docSnap.data() || {};
 
-          // Normalise technology into array for this UI
-          let technologies = [];
-          if (Array.isArray(d.technologies)) {
-            technologies = d.technologies;
-          } else if (Array.isArray(d.technology)) {
-            technologies = d.technology;
-          } else if (typeof d.technologies === 'string' && d.technologies.trim()) {
-            technologies = d.technologies.split(',').map((t) => t.trim()).filter(Boolean);
-          } else if (typeof d.technology === 'string' && d.technology.trim()) {
-            technologies = d.technology.split(',').map((t) => t.trim()).filter(Boolean);
-          }
+          // Whichever field and spelling it was saved with → the shared technology list's labels
+          const technologies = techOf(d);
 
           // Keep both spellings so filters work
           const referredBy = d.referredBy || d.refereedBy || '';
@@ -5029,35 +4995,7 @@ export default function AdminDashboard() {
     });
   }, [slots, weekSlots, slotRange, slotFilter, slotSearch]);
 
-  const candidateTechOptions = useMemo(() => {
-    const seen = new Set();
-    CANDIDATE_TECH_OPTIONS.forEach((t) => {
-      const norm = normaliseTechLabelAdmin(t).trim();
-      if (norm) seen.add(norm);
-    });
-    candidates.forEach((c) => {
-      const cTechs = (
-        Array.isArray(c.technologies)
-          ? c.technologies
-          : Array.isArray(c.technology)
-          ? c.technology
-          : typeof c.technology === 'string'
-          ? c.technology.split(',')
-          : typeof c.technologies === 'string'
-          ? c.technologies.split(',')
-          : []
-      );
-      cTechs.forEach((t) => {
-        const norm = normaliseTechLabelAdmin(String(t).trim()).trim();
-        if (norm) seen.add(norm);
-      });
-    });
-    return Array.from(seen).sort((a, b) => {
-      if (a.toLowerCase() === 'other') return 1;
-      if (b.toLowerCase() === 'other') return -1;
-      return a.localeCompare(b);
-    });
-  }, [candidates]);
+  const candidateTechOptions = TECHNOLOGIES;
 
   const filteredCandidates = useMemo(() => {
     const filtered = candidates.filter((c) => {
@@ -5072,26 +5010,7 @@ export default function AdminDashboard() {
       if (candidateStatusFilter === 'active' && effectiveStatus !== 'Active') return false;
       if (candidateStatusFilter === 'inactive' && effectiveStatus !== 'Inactive') return false;
 
-      if (candidateTechnologyFilter && candidateTechnologyFilter !== 'all') {
-        const candidateTechs = (
-          Array.isArray(c.technologies)
-            ? c.technologies
-            : Array.isArray(c.technology)
-            ? c.technology
-            : typeof c.technology === 'string'
-            ? c.technology.split(',')
-            : typeof c.technologies === 'string'
-            ? c.technologies.split(',')
-            : []
-        )
-          .map((t) => normaliseTechLabelAdmin(String(t).trim()).toLowerCase())
-          .filter(Boolean);
-
-        const target = normaliseTechLabelAdmin(candidateTechnologyFilter).trim().toLowerCase();
-        if (!candidateTechs.includes(target)) {
-          return false;
-        }
-      }
+      if (candidateTechnologyFilter && candidateTechnologyFilter !== 'all' && !c.technologies.includes(candidateTechnologyFilter)) return false;
 
       if (candidateReferredByFilter === 'anil_sir') {
         const ref = (c.referredBy || '').toLowerCase();

@@ -7,6 +7,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { JOB_TYPES, findHrDuplicates, normMobile, validateHr } from '../../src/utils/hrValidation.mjs';
+import { canonicalTech } from '../../src/data/technologies.js';
 
 const projectId = process.env.REACT_APP_FIREBASE_PROJECT_ID;
 const init = () => getApps().length || initializeApp({
@@ -35,7 +36,7 @@ export const toItem = (id, d) => ({
   email: d.email || '',
   mobile: d.mobile || '',
   company: d.company || '',
-  technology: d.technology || '',
+  technology: canonicalTech(d.technology),
   jobType: d.jobType || '',
   addedBy: d.addedBy || d.addedByName || d.createdBy || '',
   addedById: d.addedById || d.createdById || d.createdByUid || null,
@@ -58,7 +59,7 @@ function cleanHr(raw = {}) {
     email: String(raw.email ?? '').trim(),
     mobile: normMobile(raw.mobile),
     company: String(raw.company ?? '').trim(),
-    technology: String(raw.technology ?? '').trim(),
+    technology: canonicalTech(raw.technology), // saved as the shared list's label
     jobType: String(raw.jobType ?? '').trim().toLowerCase(),
   };
   const fieldErrors = validateHr(hr);

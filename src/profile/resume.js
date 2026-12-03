@@ -2,9 +2,10 @@
 // No React/Firebase, so `node --test` runs it. Ported from the standalone resume-builder.
 import { monthLabel, toIdx, totalMonths } from './career.js'
 import { TECH, passOutLabel, titleCase } from './options.js'
+import { canonicalTechs } from '../data/technologies.js'
 // Suggestion data (technology profiles, skill sets, ready lines, cities, degrees…) lives in resumeData.js.
 import {
-  ACHIEVEMENTS, BACKEND_TECH, BOARD, CONTRIBUTIONS, DEFAULT_SKILLS, DEGREES, DESIGNATIONS, FRONTEND_TECH, INSTITUTES, RESPONSIBILITIES,
+  ACHIEVEMENTS, BACKEND_TECH, BOARD, CONTRIBUTIONS, DEFAULT_SKILLS, DEGREES, DESIGNATIONS, INSTITUTES, RESPONSIBILITIES,
   SCHOOL, SKILL_SETS, SUMMARY_LINES, TECH_PROFILES, READY_PROJECTS, PROJECT_COMPANY, PROJECT_TECH, PROJECT_ROLE_TEXT,
 } from './resumeData.js'
 
@@ -16,7 +17,7 @@ export * from './resumeData.js' // the editor imports everything resume-related 
 
 // Stack picker: exactly the candidate profile's technologies that have skills mapped (all but "Other"), in the profile's order.
 export const STACK_OPTIONS = TECH.filter((t) => TECH_PROFILES[t])
-const profilesOf = (tech = []) => tech.map((t) => TECH_PROFILES[t]).filter(Boolean)
+const profilesOf = (tech = []) => canonicalTechs(tech).map((t) => TECH_PROFILES[t]).filter(Boolean)
 
 // Repeatable sections. Field: { k, label, type, ph, list, insert, fill }
 //   type: 'ta' textarea | 'full' wide input | 'month' month+year | 'to' month+year or Present | 'score' number + unit | '' half input
@@ -32,7 +33,7 @@ export const LISTS = {
     { k: 'role', label: 'Role', type: 'full', ph: 'Sr. Software Engineer', list: DESIGNATIONS },
     { k: 'start', label: 'From', type: 'month' },
     { k: 'end', label: 'To', type: 'to' },
-    { k: 'bullets', label: 'Responsibilities (one per line)', type: 'ta', ph: 'Developed new projects from scratch.\nLed API development using Django and FastAPI.', insert: RESPONSIBILITIES },
+    { k: 'bullets', label: 'Responsibilities (one per line)', type: 'ta', ph: 'Developed new projects from scratch.\nLed API development using Django and FastAPI.', insert: (tech) => readyLines(RESPONSIBILITIES, tech) },
   ] },
   projects: { title: 'Projects', one: 'project', fields: [
     { k: 'name', label: 'Project name', ph: 'HealthOne' },
@@ -40,7 +41,7 @@ export const LISTS = {
     { k: 'start', label: 'From', type: 'month' },
     { k: 'end', label: 'To', type: 'to' },
     { k: 'stack', label: 'Tech & details — one "Key: value" per line', type: 'ta', ph: 'Frontend: React.js\nBackend: Python, Django\nDatabase: MySQL\nTeam Size: 5', insert: 'keys' },
-    { k: 'bullets', label: 'Contribution (one per line)', type: 'ta', ph: 'Built REST APIs and authentication.\nImplemented appointment workflows.', insert: CONTRIBUTIONS },
+    { k: 'bullets', label: 'Contribution (one per line)', type: 'ta', ph: 'Built REST APIs and authentication.\nImplemented appointment workflows.', insert: (tech) => readyLines(CONTRIBUTIONS, tech) },
   ] },
   education: { title: 'Education', one: 'qualification', fields: [
     { k: 'degree', label: 'Degree / Class', ph: 'B.Sc. (CS)', list: DEGREES,
@@ -52,8 +53,8 @@ export const LISTS = {
 }
 // Single-line point lists. `min` rows always shown; `required` rows must be filled before download.
 export const POINTS = {
-  summary: { min: 3, required: 3, label: 'Point', list: SUMMARY_LINES },
-  achievements: { min: 1, required: 0, label: 'Achievement', list: ACHIEVEMENTS },
+  summary: { min: 3, required: 3, label: 'Point', list: (tech) => readyLines(SUMMARY_LINES, tech) },
+  achievements: { min: 1, required: 0, label: 'Achievement', list: (tech) => readyLines(ACHIEVEMENTS, tech) },
 }
 // Resume sections, in their default order. Each resume can reorder or hide them (sectionOrder, hiddenSections).
 export const SECTIONS = { summary: 'Summary', skills: 'Skills', experience: 'Experience', projects: 'Projects', education: 'Education',
@@ -117,12 +118,8 @@ export function emailIdeas(name) {
 }
 // "5 years 4 months" from a month count.
 export const expText = (m) => [Math.floor(m / 12) && `${Math.floor(m / 12)} year${m >= 24 ? 's' : ''}`, m % 12 && `${m % 12} month${m % 12 > 1 ? 's' : ''}`].filter(Boolean).join(' ')
-// Python → "Python Developer"; a backend technology with ReactJS → "Full Stack Python Developer".
-export function designationFor(tech = []) {
-  const back = tech.find((t) => BACKEND_TECH.includes(t))
-  if (back && tech.some((t) => FRONTEND_TECH.includes(t))) return `Full Stack ${TECH_PROFILES[back].role}`
-  return profilesOf(tech)[0]?.role ?? ''
-}
+// Python → "Python Developer".
+export const designationFor = (tech = []) => profilesOf(tech)[0]?.role ?? ''
 // Skill groups for the profile's technologies, merged; plus the standard groups for coding roles (or no known technology).
 export function techSkills(tech = []) {
   const ps = profilesOf(tech)
@@ -137,6 +134,23 @@ export function techSkills(tech = []) {
 }
 export const techSummary = (tech) => profilesOf(tech).map((p) => p.summary)
 export const techDuties = (tech) => profilesOf(tech).flatMap((p) => p.duties)
+// Ready-point templates (resumeData.js) filled with the stack's first skill of each kind ("Django 5" → "Django").
+// A line needing a skill the stack doesn't have is left out; {dev} lines only for coding stacks (or no stack).
+const PLACEHOLDERS = { lang: ['Programming', 'Languages', 'Scripting'], fw: ['Frameworks', 'Backend', 'Frontend'], front: ['Frontend'],
+  db: ['Databases', 'Data Warehouse'], cache: ['Cache & Queues'], test: ['Unit Testing', 'Automation'], ci: ['CI/CD'], vcs: ['Version Control'] }
+const CERTS = { AWS: 'AWS Certified Cloud Practitioner', 'Microsoft Azure': 'Microsoft Certified: Azure Fundamentals (AZ-900)', GCP: 'Google Cloud Digital Leader' }
+const fillLine = (template, tech = []) => {
+  const groups = techSkills(tech)
+  const has = (cat) => groups.find((g) => same(g.cat, cat))?.items
+  const first = (cats) => cats.map((c) => splitList(has(c))[0]).find(Boolean)?.replace(/\s+\d[\d.+]*$/, '')
+  const cloud = ['AWS', 'Microsoft Azure', 'GCP'].find(has) ?? splitList(has('Cloud'))[0]
+  const ps = profilesOf(tech)
+  const v = { ...Object.fromEntries(Object.entries(PLACEHOLDERS).map(([k, cats]) => [k, first(cats)])), cloud, cert: CERTS[cloud],
+    dev: !ps.length || ps.some((p) => p.dev !== false) ? '' : undefined }
+  const line = template.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '\0')
+  return line.includes('\0') ? null : line
+}
+export const readyLines = (templates, tech) => templates.map((t) => fillLine(t, tech)).filter(Boolean)
 // Suggestions for a skill category: what the candidate's technologies use first, then the general sets.
 export const skillIdeas = (cat, tech) => [...techSkills(tech).filter((s) => same(s.cat, cat)).map((s) => s.items), ...(SKILL_SETS[cat] ?? [])]
 // Every category worth offering for this candidate: theirs first, then the general ones.
@@ -168,28 +182,28 @@ const ym = (v) => (toIdx(v) === null ? '' : monthLabel(toIdx(v))) // "2024-01" �
 const same = (a, b) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase()
 
 // The resume's technology stack (`tech`): any of the profile's technologies, in the profile's order. Defaults to the candidate's.
-const ordered = (tech = []) => STACK_OPTIONS.filter((t) => tech.includes(t))
+const ordered = (tech = []) => { const c = canonicalTechs(tech); return STACK_OPTIONS.filter((t) => c.includes(t)) } // older spellings ("JAVA") read through the shared list
 export const profileTech = (c) => ordered(c.tech)
 // Resumes saved with the earlier primary/secondary picker keep their choice.
 export const stackOf = (r) => ordered(r.tech ?? [r.primary, ...(r.secondary ?? [])])
 
 // Standard Adysun Ventures projects written for a stack (resumeData.js READY_PROJECTS). The stack's first backend technology
-// leads (else Data Engg, ReactJS, then the rest); a backend with ReactJS gets React on the Frontend line.
+// leads (else Data Engineering, then the rest).
 // dates: { start, end } for every project (the candidate's Adysun job), '' when unknown.
-const projectTech = (tech) => BACKEND_TECH.find((t) => tech.includes(t)) ?? ['Data Engg', 'ReactJS', ...Object.keys(PROJECT_ROLE_TEXT)].find((t) => tech.includes(t))
-export function readyProjects(tech = [], dates = {}) {
+const projectTech = (tech) => [...BACKEND_TECH, ...Object.keys(PROJECT_TECH), 'Data Engineering', ...Object.keys(PROJECT_ROLE_TEXT)].find((t) => tech.includes(t))
+export function readyProjects(tech0 = [], dates = {}) {
+  const tech = canonicalTechs(tech0)
   const t = projectTech(tech)
   if (!t) return []
   const x = PROJECT_TECH[t]
-  return READY_PROJECTS.filter((p) => (p.only ? p.only.includes(t) : t !== 'Data Engg' || p.de)).map((p) => {
+  return READY_PROJECTS.filter((p) => (p.only ? p.only.includes(t) : t !== 'Data Engineering' || p.de)).map((p) => {
     let lines, bullets
-    if (t === 'Data Engg') ({ stack: lines, bullets } = p.de)
+    if (t === 'Data Engineering') ({ stack: lines, bullets } = p.de)
     else if (x) {
       const fw = p.arch === 'Microservices' || p.python?.backend.includes('FastAPI') ? x.fast : x.fw // API-first projects
       const db = x.db || p.python?.db || 'PostgreSQL'
       const py = t === 'Python' ? p.python : null
-      const front = tech.includes('ReactJS') ? 'React.js, Tailwind CSS' : x.front
-      lines = [p.platform && `Platform: ${p.platform}`, `Frontend: ${front}`, `Backend: ${py ? py.backend : `${x.lang}, ${fw}${x.extra ? `, ${x.extra}` : ''}`}`,
+      lines = [p.platform && `Platform: ${p.platform}`, `Frontend: ${x.front}`, `Backend: ${py ? py.backend : `${x.lang}, ${fw}${x.extra ? `, ${x.extra}` : ''}`}`,
         `Database: ${db}`, py?.data && `Data Processing: ${py.data}`, `Architecture: ${p.arch}`, 'Cache: Redis', `Auth: ${x.auth}`,
         `Cloud: ${p.cloud ?? x.cloud}`, `DevOps: ${x.devops}`, `Unit Testing: ${x.test}`, 'Version Control: GitHub'].filter(Boolean).join('\n')
       bullets = py ? py.bullets : [`Developed ${p.area} backend services using ${x.lang} and ${fw}.`, `Implemented ${p.features}.`,
@@ -197,7 +211,7 @@ export function readyProjects(tech = [], dates = {}) {
     } else {
       const text = PROJECT_ROLE_TEXT[t]
       lines = text.stack
-      bullets = text.bullets.map((b) => b.replace('{area}', p.area).replace('{features}', p.features))
+      bullets = text.bullets.map((b) => b.replace('{area}', p.area).replace('{features}', p.features).replace('{data}', p.data))
     }
     const tail = `Client: ${p.client}\nTicketing Tool: Jira\nTeam Size: ${p.team}\nRole: ${TECH_PROFILES[t].role}\nDomain: ${p.domain}`
     return { name: p.name, company: PROJECT_COMPANY, start: dates.start ?? '', end: dates.end ?? '', stack: `${lines}\n${tail}`, bullets: bullets.join('\n') }
@@ -230,7 +244,10 @@ export function applyStack(r, tech, months = 0) {
   next.experience = r.experience.map((e, i) => (i === 0 && (!e.role || e.role === oldD) ? { ...e, role: next.designation } : e))
   const oldExp = experienceLine(r.designation, months), newExp = experienceLine(next.designation, months)
   const gone = techSummary(oldT.filter((t) => !newT.includes(t))), added = techSummary(newT.filter((t) => !oldT.includes(t)))
-  const rest = r.summary.filter((l) => !gone.includes(l)).map((l) => (oldExp && l === oldExp ? newExp : l))
+  // Ready summary points written for the old stack are rewritten for the new one (left out if it has no such skill).
+  const swap = new Map(SUMMARY_LINES.map((t) => [fillLine(t, oldT), fillLine(t, newT)]).filter(([a]) => a))
+  const rest = r.summary.filter((l) => !gone.includes(l)).map((l) => (oldExp && l === oldExp ? newExp : swap.has(l) ? swap.get(l) : l))
+    .filter((l) => l !== null)
   const at = rest.includes(newExp) && newExp ? rest.indexOf(newExp) + 1 : 0
   next.summary = [...rest.slice(0, at), ...added.filter((l) => !rest.includes(l)), ...rest.slice(at)]
   const newP = readyProjects(newT)
@@ -285,7 +302,7 @@ export function fromProfile(c) {
   const r = pullProfile({ ...structuredClone(BLANK), tech: profileTech(c) }, c)
   if (r.experience[0] && !r.experience[0].role) r.experience[0].role = r.designation
   const exp = experienceLine(r.designation, totalMonths(c.companies ?? []))
-  r.summary = [exp, ...techSummary(stackOf(r)), ...SUMMARY_LINES].filter(Boolean).slice(0, 5)
+  r.summary = [exp, ...techSummary(stackOf(r)), ...readyLines(SUMMARY_LINES, stackOf(r))].filter(Boolean).slice(0, 5)
   r.projects = readyProjects(stackOf(r), adysunDates(r))
   return r
 }

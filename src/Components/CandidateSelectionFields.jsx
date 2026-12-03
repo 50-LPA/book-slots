@@ -1,26 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-
-export const EDIT_TECH_OPTIONS = [
-  'PHP',
-  '.Net',
-  'Python',
-  'Data Science',
-  'MERN Stack',
-  'MEAN Stack',
-  'Java',
-  'React Devloper',
-  'App Support',
-  'Busness Analyst',
-  'Manual Testing',
-  'Automation Testing',
-  'DevOps (AWS)',
-  'DevOps (Azure)',
-  'Data Analysts',
-  'AEM',
-  'Power BI',
-  'Security',
-  'Other',
-];
+import { TECHNOLOGIES } from '../data/technologies';
 
 function useDismiss(open, setOpen) {
   const ref = useRef(null);
@@ -53,7 +32,7 @@ function DateInputWithCalendarIcon({ value, onChange }) {
   );
 }
 
-export function TechMultiSelect({ value = [], onChange, options = EDIT_TECH_OPTIONS }) {
+export function TechMultiSelect({ value = [], onChange, options = TECHNOLOGIES }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const ref = useDismiss(open, setOpen);

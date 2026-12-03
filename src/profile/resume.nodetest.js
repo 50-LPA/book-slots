@@ -18,18 +18,16 @@ test('new resume is prefilled from the profile', () => {
   assert.equal(r.phone, '9876543210')
   assert.deepEqual(r.experience.map((e) => [e.company, e.start, e.end]), [['New Co', 'Jan 2022', 'Present'], ['Old Co', 'Aug 2019', 'Dec 2021']])
   const cat = (c) => r.skills.find((s) => s.cat === c)?.items
-  assert.equal(cat('Programming'), 'Python 3, SQL, JavaScript (ES6+), TypeScript') // Python + ReactJS merged
+  assert.equal(cat('Programming'), 'Python 3, SQL') // ReactJS is no longer in the list: no resume profile
   assert.match(cat('Frameworks'), /Django/)
-  assert.match(cat('Frontend'), /React\.js/)
   assert.equal(cat('Version Control'), 'GitHub, GitLab')
   assert.equal(r.education[0].year, 'Jun 2019')
-  assert.equal(r.designation, 'Full Stack Python Developer')
-  assert.equal(r.experience[0].role, 'Full Stack Python Developer') // latest job only
+  assert.equal(r.designation, 'Python Developer')
+  assert.equal(r.experience[0].role, 'Python Developer') // latest job only
   assert.equal(r.experience[1].role, undefined)
-  assert.match(r.summary[0], /^Full Stack Python Developer with \d+ years?( \d+ months?)? of experience\.$/)
+  assert.match(r.summary[0], /^Python Developer with \d+ years?( \d+ months?)? of experience\.$/)
   assert.equal(r.summary.length, 5)
   assert.match(r.summary[1], /Python, Django/)
-  assert.match(r.summary[2], /React\.js/)
   assert.equal(r.languages, 'English, Hindi, Marathi')
 })
 
@@ -122,14 +120,14 @@ test('technology profiles', () => {
   const net = techSkills(['.NET'])
   assert.match(net.find((s) => s.cat === 'Microsoft Azure').items, /App Service/)
   assert.match(net.find((s) => s.cat === 'CI/CD').items, /Azure DevOps/)
-  assert.ok(techSkills(['JAVA']).some((s) => s.cat === 'Build Tools'))
+  assert.ok(techSkills(['php']).some((s) => s.cat === 'CMS'))
   assert.ok(!techSkills(['Tech Supp']).some((s) => s.cat === 'Version Control')) // not a coding role
   assert.ok(techSkills([]).some((s) => s.cat === 'SDLC'))
-  assert.equal(designationFor(['JAVA']), 'Java Developer')
-  assert.equal(designationFor(['ReactJS', '.NET']), 'Full Stack .NET Developer')
-  assert.deepEqual(stackOf({ primary: 'JAVA', secondary: ['ReactJS'] }), ['JAVA', 'ReactJS']) // earlier picker
+  assert.equal(designationFor(['php']), 'PHP Developer')
+  assert.equal(designationFor(['Java']), '') // removed from the list: no resume profile
+  assert.deepEqual(stackOf({ primary: 'Dotnet', secondary: ['Java'] }), ['.NET']) // earlier picker, older labels read through the shared list
   assert.equal(designationFor(['Other']), '')
-  assert.match(skillIdeas('ORM', ['JAVA'])[0], /Hibernate/)
+  assert.match(skillIdeas('ORM', ['PHP'])[0], /Eloquent/)
 })
 
 test('switching the stack swaps generated content and keeps hand edits', () => {
@@ -141,23 +139,20 @@ test('switching the stack swaps generated content and keeps hand edits', () => {
   const months = 0
   const n = applyStack(r, ['ReactJS', '.NET'], months)
   const cat = (c) => n.skills.find((s) => s.cat === c)?.items
-  assert.equal(n.designation, 'Full Stack .NET Developer')
-  assert.equal(n.experience[0].role, 'Full Stack .NET Developer')
-  assert.deepEqual(n.tech, ['.NET', 'ReactJS']) // profile order
-  assert.equal(cat('Programming'), 'C#, SQL, JavaScript (ES6+), TypeScript')
-  assert.match(cat('Frontend'), /React\.js/)
+  assert.equal(n.designation, '.NET Developer')
+  assert.equal(n.experience[0].role, '.NET Developer')
+  assert.deepEqual(n.tech, ['.NET']) // ReactJS has no resume profile
   assert.match(cat('Microsoft Azure'), /App Service/)
   assert.equal(cat('ORM'), 'SQLAlchemy only') // edited: kept
   assert.equal(cat('Hobby Tech'), 'Arduino') // custom: kept
   assert.equal(cat('Cache & Queues'), undefined) // Python-only, untouched: gone
   assert.ok(!n.summary.some((l) => /Django/.test(l)))
   assert.ok(n.summary.some((l) => /ASP\.NET Core/.test(l)))
-  assert.ok(n.summary.some((l) => /React\.js, Redux/.test(l)))
   assert.ok(n.summary.includes('My own line'))
   // a hand-written designation is not replaced
-  const m = applyStack({ ...n, designation: 'Tech Lead' }, ['JAVA'], months)
+  const m = applyStack({ ...n, designation: 'Tech Lead' }, ['PHP'], months)
   assert.equal(m.designation, 'Tech Lead')
-  assert.deepEqual(applyStack(n, ['Other', 'Angular', 'JAVA']).tech, ['JAVA']) // only the profile's mapped technologies
+  assert.deepEqual(applyStack(n, ['Other', 'Angular', 'php']).tech, ['PHP']) // only technologies with a resume profile
   const none = applyStack(n, [], months)
   assert.ok(!none.skills.some((s) => s.cat === 'Microsoft Azure')) // deselecting removes untouched groups
   assert.equal(none.skills.find((s) => s.cat === 'ORM').items, 'SQLAlchemy only')
@@ -166,9 +161,9 @@ test('switching the stack swaps generated content and keeps hand edits', () => {
 test('experience line follows a designation change', () => {
   const r = fromProfile({ ...candidate, tech: ['Python'] })
   const months = totalMonths(candidate.companies)
-  const n = applyStack(r, ['JAVA'], months)
-  assert.equal(n.summary[0], `Java Developer with ${expText(months)} of experience.`)
-  assert.match(n.summary[1], /Spring Boot/)
+  const n = applyStack(r, ['PHP'], months)
+  assert.equal(n.summary[0], `PHP Developer with ${expText(months)} of experience.`)
+  assert.match(n.summary[1], /Laravel/)
 })
 
 test('section order and visibility', () => {
@@ -208,15 +203,15 @@ test('pull preview lists what would change', () => {
 
 test("candidate's own pull (syncStack) also takes email and technology stack; admin pull doesn't", () => {
   const r = fromProfile(candidate) // stack Python + ReactJS, no email
-  const admin = pullProfile(r, { ...candidate, tech: ['JAVA'], email: 'x@y.com' })
+  const admin = pullProfile(r, { ...candidate, tech: ['PHP'], email: 'x@y.com' })
   assert.deepEqual(stackOf(admin), stackOf(r)) // admin: stack untouched
-  const own = pullProfile(r, { ...candidate, tech: ['JAVA'], email: 'asha@mail.com', syncStack: true })
-  assert.deepEqual(stackOf(own), ['JAVA'])
+  const own = pullProfile(r, { ...candidate, tech: ['PHP'], email: 'asha@mail.com', syncStack: true })
+  assert.deepEqual(stackOf(own), ['PHP'])
   assert.equal(own.email, 'asha@mail.com')
-  assert.ok(own.skills.some((s) => /Spring/.test(s.items))) // JAVA skill groups follow the new stack
+  assert.ok(own.skills.some((s) => /Laravel/.test(s.items))) // PHP skill groups follow the new stack
   const changes = pullChanges(r, own)
   assert.ok(changes.some((c) => c.startsWith('Technology stack:')) && changes.some((c) => c.startsWith('Email:')))
-  assert.deepEqual(pullChanges(own, pullProfile(own, { ...candidate, tech: ['JAVA'], email: 'asha@mail.com', syncStack: true })), []) // pulling again: nothing
+  assert.deepEqual(pullChanges(own, pullProfile(own, { ...candidate, tech: ['PHP'], email: 'asha@mail.com', syncStack: true })), []) // pulling again: nothing
 })
 
 test('standard Adysun projects follow the technology', () => {
@@ -237,7 +232,7 @@ test('standard Adysun projects follow the technology', () => {
     assert.equal(p.bullets.split('\n').length, 3)
   }
   assert.match(net.find((p) => p.name === 'SCAUT').bullets, /ASP\.NET Core Web API/) // API-first project
-  assert.match(readyProjects(['JAVA', 'ReactJS'])[0].stack, /Frontend: React\.js/)
+  assert.match(readyProjects(['PHP', 'ReactJS'])[0].stack, /Frontend: Blade/)
   const de = readyProjects(['Data Engg'])
   assert.equal(de[0].name, 'ALLEGRO')
   assert.match(de[0].stack, /Role: Data Engineer/)
@@ -261,7 +256,7 @@ test('new resume gets the projects with the Adysun job dates; switching stack re
   assert.equal(net.projects[2].start, 'Jan 2024')
   const back = applyStack(net, ['Python'], 30)
   assert.equal(back.projects[0].bullets, r.projects[0].bullets) // round trip returns the same text
-  const empty = applyStack({ ...r, projects: [] }, ['JAVA'], 30)
+  const empty = applyStack({ ...r, projects: [] }, ['PHP'], 30)
   assert.equal(empty.projects.length, 4) // a resume without projects gets the set
   const none = applyStack(net, [], 30) // un-ticking every technology keeps the projects
   assert.deepEqual(none.projects, net.projects)
@@ -276,4 +271,48 @@ test('education comes from the pass-outs, newest first, only when the resume has
   const written = normalize({ education: [{ degree: 'B.E.', institute: 'X', year: 'Jun 2021', score: '' }] })
   assert.equal(pullProfile(written, c).education, written.education) // entries already written stay
   assert.deepEqual(fromProfile({ name: 'old', companies: [], passOut: '2019-05' }).education.map((e) => e.year), ['May 2019']) // older single pass-out
+})
+
+test('ATS score rises as the resume improves', async () => {
+  const { atsScore } = await import('./ats.js')
+  const blank = atsScore(normalize({}), 1)
+  assert.equal(blank.checks.reduce((n, c) => n + c.max, 0), 100)
+  const r = normalize({ ...fromProfile(candidate), email: 'asha@gmail.com', location: 'Pune' })
+  const filled = atsScore(r, 1).score
+  assert.ok(filled > blank.score)
+  r.experience[0].bullets = 'Developed Django APIs serving 10k users\nReduced load time by 40% with React.js\nLed a team of 4'
+  assert.ok(atsScore(r, 1).score > filled)
+  assert.ok(atsScore(r, 3).score < atsScore(r, 1).score) // 3 pages loses Length
+  assert.ok(atsScore({ ...r, template: 'modern' }, 1).score < atsScore(r, 1).score)
+})
+
+test('ready points are filled for the stack and skip what it lacks', async () => {
+  const { readyLines, RESPONSIBILITIES, ACHIEVEMENTS } = await import('./resume.js')
+  const php = readyLines(RESPONSIBILITIES, ['PHP'])
+  assert.ok(php.includes('Optimized MySQL queries and indexes, reducing response times by 30%.')) // "MySQL" without the version
+  assert.ok(php.every((l) => !/[{}]/.test(l)))
+  assert.ok(readyLines(ACHIEVEMENTS, ['.NET']).includes('Earned the Microsoft Certified: Azure Fundamentals (AZ-900) certification.'))
+  const ba = readyLines(RESPONSIBILITIES, ['BA'])
+  assert.ok(ba.length && ba.every((l) => !/unit tests|REST APIs/.test(l))) // no coding lines for a BA
+})
+
+test('ATS Fix fills each check from the stack', async () => {
+  const { atsScore } = await import('./ats.js')
+  const ctx = { tech: ['PHP'], months: 30 }
+  let r = normalize({ name: 'Asha', template: 'modern', hometown: 'Pune', summary: ['Good coder'],
+    experience: [{ company: 'New Co', start: 'Jan 2022', end: 'Present', bullets: 'API development' }], projects: [{ name: 'X' }], hiddenSections: ['skills'] })
+  const got = (r, label) => atsScore(r).checks.find((c) => c.label === label).got
+  for (const label of ['Contact details', 'Job title', 'Summary', 'Skills section', 'Skills backed by experience', 'Work experience',
+    'Responsibilities', 'Action verbs', 'Measurable results', 'Projects', 'ATS-friendly layout']) {
+    const c = atsScore(r).checks.find((x) => x.label === label)
+    if (c.got === c.max) continue // already full from an earlier fix
+    r = c.fix(r, ctx)
+    assert.ok(got(r, label) > c.got, label)
+  }
+  assert.ok(r.skills.some((s) => /Laravel/.test(s.items))) // PHP stack's skills, not generic ones
+  const verbs = atsScore(r).checks.find((c) => c.label === 'Action verbs').fix
+  assert.match(verbs(r, ctx).experience[0].bullets, /^Worked on API development$/m)
+  assert.match(verbs(normalize({ experience: [{ company: 'A', bullets: 'REST API design' }] }), ctx).experience[0].bullets, /^Worked on REST API design$/) // acronym kept
+  assert.equal(r.projects.length, 2)
+  assert.ok(atsScore(r).score >= 85, String(atsScore(r).score))
 })
