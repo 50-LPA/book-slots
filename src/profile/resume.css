@@ -120,7 +120,7 @@
   html, body { background: #fff !important; }
   .rb-stage { width: auto !important; height: auto !important; }
   .rb-pages { transform: none !important; }
-  .rb-page { box-shadow: none; margin: 0; break-after: page; display: flex !important; } /* the preview shows one page; print all */
+  .rb-page { box-shadow: none; margin: 0; break-after: page; display: flex !important; }
   .tpl-modern, .tpl-executive { display: grid !important; }
   .rb-page:last-child { break-after: auto; }
 }

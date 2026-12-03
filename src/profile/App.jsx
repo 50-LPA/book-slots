@@ -153,11 +153,11 @@ export default function ProfileApp() {
 }
 
 // #/m/<mobile>[/resume] (links from the book-slots candidate list): edits the profile saved with that mobile, or its
-// resume once admission is confirmed; no profile yet → a new one with that mobile.
+// resume (the link shows only for Active login candidates, already confirmed); no profile yet → a new one with that mobile.
 function ByMobile({ mobile, resume }) {
   useEffect(() => {
     synced().then(() => findByPhone(mobile)).then((r) => window.location.replace(
-      !r ? `#/new?phone=${mobile}` : resume && r.phase === 'confirmed' ? `#/r/${r.id}` : `#/c/${r.id}`))
+      !r ? `#/new?phone=${mobile}` : resume ? `#/r/${r.id}` : `#/c/${r.id}`))
   }, [mobile, resume])
   return <Loading />
 }

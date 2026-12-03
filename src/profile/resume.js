@@ -151,6 +151,7 @@ const STACK_FROM_SKILLS = {
   Frontend: ['Frontend', 'Design'], Backend: ['Backend', 'Frameworks'], Database: ['Databases', 'Data Warehouse'], ORM: ['ORM'], Cache: ['Cache & Queues'], APIs: ['APIs & Security'],
   DevOps: ['DevOps', 'Containers', 'CI/CD'], 'Unit Testing': ['Unit Testing'], 'API Testing': ['API Testing'], 'Version Control': ['Version Control'],
   'Data Processing': ['Data & Analytics'], Architecture: ['Architectures'], 'Ticketing Tool': ['Project Mgmt'],
+  Platform: ['Operating Systems', 'Containers'],
 }
 const FIRST_ONLY = ['Architecture', 'Ticketing Tool'] // one value reads better: "Architecture: Monolithic"
 export function stackLine(key, d) {
@@ -158,6 +159,7 @@ export function stackLine(key, d) {
   let v = key === 'Role' ? d.designation
     : key === 'Cloud' ? skill('Cloud') || ['AWS', 'Microsoft Azure', 'GCP'].filter((c) => skill(c)).join(', ')
     : (STACK_FROM_SKILLS[key] ?? []).map(skill).filter(Boolean).join(', ')
+  if (key === 'Platform' && !v) v = SKILL_SETS['Operating Systems'][0] // every project runs on some OS
   if (FIRST_ONLY.includes(key)) v = splitList(v)[0] ?? ''
   return `${key}: ${v ?? ''}`.trimEnd() + (v ? '' : ' ')
 }

@@ -10,7 +10,7 @@ import {
 } from './resume.js'
 import { totalMonths } from './career.js'
 import { titleCase } from './options.js'
-import { Button, CardHeader, CircleButton } from './ui.jsx'
+import { Button, CardHeader } from './ui.jsx'
 import { ICONS, Icon } from './icons.jsx'
 import { confirmAsk, toast } from './toast.jsx'
 import { useUnsaved } from './unsaved.js'
@@ -42,14 +42,12 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
   const [d, setD] = useState(init)
   const [saved, setSaved] = useState(base) // new resume: unsaved until the first Save
   const [saving, setSaving] = useState(false)
-  const [pageCount, setPageCount] = useState(1)
-  const [page, setPage] = useState(0) // preview shows one page at a time
   const [fontTick, setFontTick] = useState(0)
   const [pane, setPane] = useState('edit') // phones: editor or preview
   const dirty = JSON.stringify(d) !== JSON.stringify(saved) // a new, prefilled resume counts as unsaved (Save is enabled)
   const edited = dirty && JSON.stringify(d) !== JSON.stringify(init) // …but only real edits (not the profile's) warn on leaving or keep a draft
   const shown = useDeferredValue(d) // the preview catches up without slowing typing
-  const pagesRef = useRef(null), stageRef = useRef(null), previewRef = useRef(null)
+  const pagesRef = useRef(null), stageRef = useRef(null), previewRef = useRef(null), scrollRef = useRef(null)
 
   const set = (k) => (v) => setD((p) => ({ ...p, [k]: v }))
   const setAt = (k, i, v) => setD((p) => ({ ...p, [k]: p[k].map((x, j) => (j === i ? v : x)) }))
@@ -57,32 +55,25 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
   const del = (k, i) => setD((p) => ({ ...p, [k]: p[k].filter((_, j) => j !== i) }))
   const move = (k, i, dir) => setD((p) => ({ ...p, [k]: moveItem(p[k], i, dir) }))
 
-  // Shows the current page at the full width of the panel. On wide screens the panel sticks: when it is taller than
-  // the window it scrolls with the form until its bottom is in view, then stays (negative sticky top).
+  // Shows every page, one below another, at the full width of the panel. On wide screens the panel is fixed to the
+  // window's height (controls on top) and the pages scroll inside it.
   const layoutPreview = () => {
-    const root = pagesRef.current, box = previewRef.current, stage = stageRef.current
-    if (!root || !box) return
-    const pages = [...root.children]
-    const cur = Math.min(page, pages.length - 1)
-    pages.forEach((p, i) => (p.style.display = i === cur ? '' : 'none'))
-    const pw = root.offsetWidth, ph = pages[cur]?.offsetHeight || 1
-    const s = Math.max(0.2, (box.clientWidth - 24) / pw) // the page always fills the panel's width
+    const root = pagesRef.current, scroller = scrollRef.current, stage = stageRef.current
+    if (!root || !scroller) return
+    const pw = root.offsetWidth
+    const s = Math.max(0.2, scroller.clientWidth / pw) // the pages always fill the panel's width
     root.style.transform = `scale(${s})`
     stage.style.width = pw * s + 'px'
-    stage.style.height = ph * s + 'px'
-    box.style.top = window.matchMedia('(min-width: 1024px)').matches ? `${Math.min(12, window.innerHeight - box.offsetHeight - 12)}px` : ''
+    stage.style.height = root.offsetHeight * s + 'px'
   }
   useLayoutEffect(() => {
-    const n = paginate(pagesRef.current, shown)
-    setPageCount(n)
-    if (page > n - 1) setPage(n - 1)
+    paginate(pagesRef.current, shown)
     layoutPreview()
   }, [shown, fontTick, pane]) // eslint-disable-line react-hooks/exhaustive-deps
-  useLayoutEffect(layoutPreview, [page]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Next frame: resizing inside the observer callback would trigger the browser's "ResizeObserver loop" error.
     const ro = new ResizeObserver(() => requestAnimationFrame(layoutPreview))
-    ro.observe(previewRef.current)
+    ro.observe(scrollRef.current) // its width drops when the scrollbar appears
     const onResize = () => layoutPreview()
     window.addEventListener('resize', onResize)
     window.addEventListener('beforeprint', showPreview) // printing from the browser menu
@@ -338,8 +329,8 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
           </Section>
         </form>
 
-        {/* Preview: its own panel, look controls on top, one page at a time; stays in view on wide screens. */}
-        <div ref={previewRef} className={`min-w-0 rounded-xl border border-slate-200 bg-slate-100 p-3 lg:sticky lg:top-3 print:!static print:!block print:border-0 print:bg-transparent print:p-0 ${pane === 'edit' ? 'max-lg:hidden' : ''}`}>
+        {/* Preview: its own panel, look controls on top, all pages below; on wide screens it stays in view and the pages scroll inside it. */}
+        <div ref={previewRef} className={`flex min-w-0 flex-col rounded-xl border border-slate-200 bg-slate-100 p-3 lg:sticky lg:top-3 lg:h-[calc(100vh-1.5rem)] print:!static print:!block print:!h-auto print:border-0 print:bg-transparent print:p-0 ${pane === 'edit' ? 'max-lg:hidden' : ''}`}>
           {/* Look controls, one line: template · font · colour · sections */}
           <div className="mb-2 flex flex-wrap items-center justify-center gap-1.5 rounded-lg bg-white p-2 shadow-sm xl:flex-nowrap print:hidden">
             <select aria-label="Resume type" title="Resume type" value={d.template} onChange={(e) => set('template')(e.target.value)} className={pill}>
@@ -359,14 +350,9 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
           <p role="status" className="mb-2 text-center text-xs font-bold text-red-600 empty:hidden print:hidden">
             {ok ? '' : `Add at least ${SUMMARY_MIN} summary points to download (${filled}/${SUMMARY_MIN})`}
           </p>
-          <div ref={stageRef} className="rb-stage relative mx-auto overflow-hidden print:overflow-visible"><div ref={pagesRef} className="rb-pages" /></div>
-          {pageCount > 1 && (
-            <div className="mt-2 flex items-center justify-center gap-2 text-xs text-gray-600 print:hidden">
-              <CircleButton icon={ICONS.back} label="Previous page" disabled={page === 0} dim={page === 0} onClick={() => setPage((p) => p - 1)} />
-              <span>Page <b>{Math.min(page, pageCount - 1) + 1}</b> of {pageCount}</span>
-              <CircleButton icon={ICONS.arrow} label="Next page" disabled={page >= pageCount - 1} dim={page >= pageCount - 1} onClick={() => setPage((p) => p + 1)} />
-            </div>
-          )}
+          <div ref={scrollRef} className="min-h-0 flex-1 lg:overflow-y-auto print:overflow-visible">
+            <div ref={stageRef} className="rb-stage relative mx-auto overflow-hidden print:overflow-visible"><div ref={pagesRef} className="rb-pages" /></div>
+          </div>
         </div>
       </div>
 

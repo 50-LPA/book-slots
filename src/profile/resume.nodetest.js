@@ -114,6 +114,8 @@ test('typing helpers', () => {
   assert.equal(stackLine('Cloud', d), 'Cloud: AWS')
   assert.equal(stackLine('Role', d), 'Role: Python Developer')
   assert.equal(stackLine('Team Size', d), 'Team Size: ')
+  assert.equal(stackLine('Platform', d), 'Platform: Windows, Linux (Ubuntu)')
+  assert.equal(stackLine('Platform', normalize({ skills: [{ cat: 'Operating Systems', items: 'Ubuntu' }, { cat: 'Containers', items: 'Docker' }] })), 'Platform: Ubuntu, Docker')
 })
 
 test('technology profiles', () => {
