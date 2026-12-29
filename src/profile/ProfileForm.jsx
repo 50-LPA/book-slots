@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { showSection } from './fields.jsx'
 import { applySalary } from './salary.js'
 import { toast } from './toast.jsx'
 import { useUnsaved } from './unsaved.js'
@@ -271,7 +272,7 @@ function MyStats({ f }) {
 // `record` is a saved candidate (or undefined for a new one). `onSave(form)` resolves true when saved.
 // prefill: fields for a new record (e.g. phone from the book-slots candidate list); counts as unsaved.
 // mine: the candidate's own view (candidate dashboard): the A4 sheet only, read-only.
-export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, onSave, onBack, onDelete, onResume }) {
+export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, onSave, onBack, onDelete, onResume, showAt }) {
   const [f, setF] = useState(() => withExperience(withPassOuts({ ...newForm(), ...record, ...prefill })))
   const [saved, setSaved] = useState(() => (prefill ? withExperience(withPassOuts({ ...newForm(), ...record })) : f))
   const [saving, setSaving] = useState(false)
@@ -282,6 +283,10 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
   const setCompanies = (companies) => setF((p) => withExperience({ ...p, companies }))
   const setPassOuts = (passOuts) => setF((p) => ({ ...p, passOuts, passOut: startPassOut(passOuts) }))
   const toggleTech = (t) => set('tech')(f.tech.includes(t) ? f.tech.filter((x) => x !== t) : [...f.tech, t])
+
+  // Opened from the resume page's "missing" list (#/c/<id>/at/<section>): go to that section (data-at below).
+  const card = useRef(null)
+  useEffect(() => { if (showAt) showSection(card.current?.querySelector(`[data-at="${showAt}"]`)) }, [showAt])
 
   useUnsaved(dirty) // leaving the page (tab, link, Back, closing) with unsaved edits asks first
 
@@ -330,10 +335,10 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
       {mine && <MyStats f={f} />}
 
       {/* Inner card, split: A4 sheet left | career fields right (stacked on smaller screens). Only two cards in total. */}
-      <div className="flex flex-col overflow-hidden rounded-xl border border-gray-200 xl:flex-row">
+      <div ref={card} className="flex flex-col overflow-hidden rounded-xl border border-gray-200 xl:flex-row">
       {!mine && <>
       <aside inert={readOnly} className="min-w-0 flex-1 border-b border-gray-200 p-4 xl:border-b-0">
-        <div className="xl:sticky xl:top-4">
+        <div data-at="career" className="xl:sticky xl:top-4">
           <CareerFields passOuts={f.passOuts} passOut={f.passOut} companies={f.companies} onPassOuts={setPassOuts} onCompanies={setCompanies} />
         </div>
       </aside>
@@ -347,7 +352,7 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
         className="mx-auto xl:mx-0 flex h-[297mm] w-[210mm] flex-col justify-between overflow-hidden bg-white p-[6mm] font-lato text-[11.5pt] leading-tight text-black mobile:h-auto mobile:w-full mobile:gap-7 mobile:p-4"
       >
         {/* Candidate details */}
-        <section className="grid grid-cols-[102mm_minmax(0,1fr)] gap-y-[4.5mm] text-[11.5pt] mobile:grid-cols-1 mobile:gap-y-5">
+        <section data-at="details" className="grid grid-cols-[102mm_minmax(0,1fr)] gap-y-[4.5mm] text-[11.5pt] mobile:grid-cols-1 mobile:gap-y-5">
           <Field label="CANDIDATE NAME">
             <Text value={f.name} onChange={set('name')} onBlur={() => set('name')(titleCase(f.name))} autoFocus />
           </Field>
@@ -379,7 +384,7 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
 
         {/* Technology + Experience */}
         <section className="flex mobile:flex-col mobile:gap-7">
-          <div className="min-w-0 flex-1 pr-[6mm] mobile:pr-0">
+          <div data-at="tech" className="min-w-0 flex-1 pr-[6mm] mobile:pr-0">
             <h2 className="mb-[2.6mm] font-bold underline underline-offset-2">CAREER TECHNOLOGY</h2>
             {/* 7 rows × 2 columns, filled top-to-bottom then left-to-right; a long label wraps instead of overflowing the 78mm column */}
             <ul className="grid grid-flow-col grid-cols-[auto_auto] grid-rows-[repeat(7,auto)] justify-start gap-x-[6mm] gap-y-[3.5mm]">
@@ -402,7 +407,7 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
             </ul>
           </div>
 
-          <div className="flex-none">
+          <div data-at="experience" className="flex-none">
             <h2 className="mb-[2.6mm] font-bold underline underline-offset-2">EXPERIENCE SUMMARY</h2>
             <div className="flex items-baseline gap-[1.5mm]">
               Total Experience :
@@ -499,7 +504,7 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
         </ol>
 
         {/* Signature */}
-        <section className="grid grid-cols-[102mm_minmax(0,1fr)] items-end pb-[4mm] text-[11.5pt] mobile:grid-cols-1 mobile:gap-y-6">
+        <section data-at="signature" className="grid grid-cols-[102mm_minmax(0,1fr)] items-end pb-[4mm] text-[11.5pt] mobile:grid-cols-1 mobile:gap-y-6">
           <div className="flex flex-col-reverse gap-[4mm] font-bold">
             <span className="whitespace-nowrap">CANDIDATE SIGNATURE :</span>
             <div className={`relative flex h-[20mm] min-w-0 items-end border-b border-dashed border-gray-300 ${readOnly ? '' : 'pr-[7mm]'}`}>

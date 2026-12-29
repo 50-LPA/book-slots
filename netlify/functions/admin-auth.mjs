@@ -1,4 +1,4 @@
-// Admin-only candidate login management (Firebase Cloud Functions replacement — no billing needed).
+// Admin-only candidate login management, and candidates' saved Naukri logins (Firebase Cloud Functions replacement — no billing needed).
 // Client SDKs cannot set another user's password, so this runs server-side with the Admin SDK.
 // Env (Netlify → Site configuration → Environment variables, scope: Functions):
 //   FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY  (from a service-account key JSON)
@@ -114,7 +114,26 @@ async function getCandidatePassword(data) {
   return { password: d.cipher ? decrypt(d.cipher) : String(d.password || '') }; // password: plain copy not yet encrypted
 }
 
-const actions = { set: setCandidateAuth, delete: deleteCandidateAuth, get: getCandidatePassword };
+// A candidate's Naukri login, by admission profile id. Kept here and not in the resume, which the candidate can read.
+// Same protection as above: encrypted, no client access, admins only (checked below for every action).
+const naukriRef = (data) => {
+  const id = String(data.id || '');
+  if (!/^[\w-]{1,128}$/.test(id)) throw new HttpError(400, 'id is required.');
+  return getFirestore().doc(`candidateSecrets/naukri_${id}`);
+};
+export async function getNaukriLogin(data, ref = naukriRef(data)) {
+  const snap = await ref.get();
+  return snap.exists ? JSON.parse(decrypt(snap.data().cipher)) : { user: '', pass: '' };
+}
+// Empty ID and password = remove the saved login.
+export async function setNaukriLogin(data, ref = naukriRef(data)) {
+  const user = String(data.user ?? '').trim(), pass = String(data.pass ?? '');
+  if (user.length > 200 || pass.length > 200) throw new HttpError(400, 'Naukri ID or password is too long.');
+  await (user || pass ? ref.set({ cipher: encrypt(JSON.stringify({ user, pass })), updatedAt: Date.now() }) : ref.delete());
+  return { ok: true };
+}
+
+const actions = { set: setCandidateAuth, delete: deleteCandidateAuth, get: getCandidatePassword, getNaukri: getNaukriLogin, setNaukri: setNaukriLogin };
 
 export default async (req) => {
   try {

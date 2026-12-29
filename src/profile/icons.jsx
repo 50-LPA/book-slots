@@ -10,6 +10,7 @@ export const Icon = ({ d, className = 'h-5 w-5' }) => (
 )
 export const ICONS = {
   eye: 'fa-eye',
+  eyeOff: 'fa-eye-slash',
   arrow: 'fa-arrow-right',
   pencil: 'fa-pen',
   trash: 'fa-trash',

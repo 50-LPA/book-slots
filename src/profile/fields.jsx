@@ -7,6 +7,15 @@ export const inp = 'mt-0.5 w-full rounded-md border border-gray-300 bg-white px-
 export const sel = 'rounded-md border border-gray-300 bg-white px-1.5 py-1.5 text-sm text-gray-800 outline-none focus:border-brand-400'
 export const lbl = 'block text-xs text-gray-600'
 export const addBtn = 'rounded-md border border-green-600 bg-white px-2.5 py-1 text-xs font-bold text-green-700 hover:bg-green-50 mobile:py-2'
+// Brings a form section into view, highlights it briefly and puts the cursor in its first empty box.
+export function showSection(el) {
+  if (!el) return
+  if (el.tagName === 'DETAILS') el.open = true
+  el.scrollIntoView({ block: el.offsetHeight > window.innerHeight * 0.8 ? 'start' : 'center' })
+  const empty = [...el.querySelectorAll('input:not([type=checkbox]):not([type=radio]), select, textarea')].find((x) => !x.value && !x.disabled && x.getClientRects().length)
+  empty?.focus({ preventScroll: true })
+  el.animate?.([{ outline: '3px solid #f59e0b', outlineOffset: '4px' }, { outline: '3px solid transparent', outlineOffset: '4px' }], { duration: 3000, easing: 'ease-in' })
+}
 // Collapsible form section (native <details>), with an optional count and hint. `id` is the jump-bar target.
 export function Section({ id, title, count, hint, children }) {
   return (

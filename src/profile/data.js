@@ -10,7 +10,7 @@ import {
   Timestamp, addDoc, collection, doc, getCount, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, where, writeBatch,
 } from 'firebase/firestore/lite'
 import { db, withTimeout } from './firebase.js'
-import { auth } from '../firebase/firebase'
+import { adminSetNaukriLogin, auth } from '../firebase/firebase'
 import { confirmAsk, toast } from './toast.jsx'
 import { mergeRows } from './list.js'
 import { titleCase } from './options.js'
@@ -181,6 +181,8 @@ export async function removeCandidate(id, name) {
     toast('Could not delete: ' + err.message, { tone: 'error' })
     return false
   }
+  // Undo doesn't bring the Naukri login back: it has to be typed again.
+  adminSetNaukriLogin({ id, user: '', pass: '' }).catch((err) => toast('Saved Naukri login was not removed: ' + err.message, { tone: 'error' }))
   if (cache) publish(cache.filter((r) => r.id !== id))
   toast(`Deleted ${name || 'candidate'}.`, {
     action: {

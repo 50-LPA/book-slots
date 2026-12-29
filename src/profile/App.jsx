@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useEffect, useState } from 'react'
+import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react'
 import CandidateList from './CandidateList.jsx'
 import NaukriFill from './NaukriFill.jsx'
 import { Loading, Page } from './ui.jsx'
@@ -12,7 +12,7 @@ const loadForm = () => import('./ProfileForm.jsx')
 const ProfileForm = lazy(loadForm)
 const ResumeEditor = lazy(() => import('./ResumeEditor.jsx')) // resume builder: own file, loaded on first open
 
-// Pages live in the URL hash: #/ or #/candidates[?filters] (list), #/new, #/c/<id> (edit), #/c/<id>/view, #/r/<id> (resume)
+// Pages live in the URL hash: #/ or #/candidates[?filters] (list), #/new, #/c/<id> (edit), #/c/<id>/view, #/c/<id>/at/<section> (edit, at a section), #/r/<id> (resume)
 const go = (hash) => (window.location.hash = hash)
 // A page change away from unsaved edits asks first (unsaved.js); "Stay" puts the old address back.
 function useHash() {
@@ -53,7 +53,7 @@ class PageError extends Component {
 }
 
 // Loads a saved candidate (id) or starts a blank one (id undefined), and saves it.
-function CandidatePage({ id, view, prefill }) {
+function CandidatePage({ id, view, prefill, showAt }) {
   const [record, setRecord] = useState(() => (id ? (firstSyncDone() && cached(id)) || null : undefined))
   const [error, setError] = useState('')
 
@@ -94,13 +94,13 @@ function CandidatePage({ id, view, prefill }) {
         record={record}
         prefill={prefill}
         readOnly={view}
+        showAt={showAt}
         onEdit={() => go(`#/c/${id}`)}
         onSave={save}
         onBack={() => window.history.length > 1 ? window.history.back() : go('#/candidates')}
         onDelete={id && (async () => { if (await removeCandidate(id, record.name)) { leaveFreely(); go('#/candidates') } })}
-        onResume={id && record.phase === 'confirmed' && (() => go(`#/r/${id}`))} // resumes only after admission is confirmed
+        onResume={id && (record.phase === 'confirmed' || record.hasResume) && (() => go(`#/r/${id}`))} // a new resume only after admission is confirmed; a saved one always opens
       />
-      {id && <NaukriFill id={id} record={record} />}
       </Suspense>
     </Page>
   )
@@ -109,11 +109,12 @@ function CandidatePage({ id, view, prefill }) {
 // A candidate's resume: the candidate comes from the synced copy; the resume is read only if one was saved.
 function ResumePage({ id }) {
   const [data, setData] = useState(null) // { candidate, resume }
+  const saveLogin = useRef(null) // NaukriFill's: a changed Naukri login is stored with the resume
   const [error, setError] = useState('')
   useEffect(() => {
     synced()
       .then(() => cached(id) ?? getCandidate(id))
-      .then(async (candidate) => (candidate ? setData({ candidate, resume: candidate.hasResume ? await getResume(id) : null }) : setError('This candidate was not found.')))
+      .then(async (candidate) => (candidate ? setData({ candidate: { ...candidate, id }, resume: candidate.hasResume ? await getResume(id) : null }) : setError('This candidate was not found.')))
       .catch((err) => setError(err.message))
   }, [id])
   if (error) return <p className="p-6 font-lato text-red-600">{error} <a href="#/candidates" className="underline">Back to profiles</a></p>
@@ -121,7 +122,8 @@ function ResumePage({ id }) {
   return (
     <Page>
       <Suspense fallback={<Loading />}>
-        <ResumeEditor candidate={data.candidate} resume={data.resume} onSave={(r) => saveResume(id, r)} draftKey={DRAFT + id}
+        <ResumeEditor candidate={data.candidate} resume={data.resume} onSave={async (r) => { await saveResume(id, r); await saveLogin.current?.() }} draftKey={DRAFT + id}
+          top={(editor) => <NaukriFill candidate={data.candidate} saveRef={saveLogin} {...editor} />}
           onBack={() => (window.history.length > 1 ? window.history.back() : go('#/candidates'))} />
       </Suspense>
     </Page>
@@ -138,13 +140,13 @@ function ListPage() {
 export default function ProfileApp() {
   const hash = useHash()
   useEffect(() => { synced(); loadForm() }, []) // sync once per session; warm the profile page
-  const [, id, view] = hash.match(/^#\/c\/([^/]+)(\/view)?/) ?? []
+  const [, id, view, showAt] = hash.match(/^#\/c\/([^/]+)(\/view)?(?:\/at\/([a-z]+))?/) ?? []
   const [, resumeId] = hash.match(/^#\/r\/([^/?]+)/) ?? []
   const [, newPhone] = hash.match(/^#\/new\?phone=(\d{10})$/) ?? []
   const [, mobile, toResume] = hash.match(/^#\/m\/(\d{10})(\/resume)?/) ?? []
   const page = mobile ? <ByMobile key={hash} mobile={mobile} resume={!!toResume} />
     : resumeId ? <ResumePage key={hash} id={resumeId} />
-    : id || hash.startsWith('#/new') ? <CandidatePage key={hash} id={id} view={!!view} prefill={newPhone && { phone: newPhone }} />
+    : id || hash.startsWith('#/new') ? <CandidatePage key={hash} id={id} view={!!view} showAt={showAt} prefill={newPhone && { phone: newPhone }} />
     : <ListPage />
   return (
     <div className="sp-root font-lato text-sm">

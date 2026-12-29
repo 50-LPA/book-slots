@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { naukriPlan } from './naukri.js'
+import { naukriMissing, naukriPlan } from './naukri.js'
 import { readyProjects } from './resume.js'
 
 const c = { expYears: '1', expMonths: '2', ctc: '300000' }
@@ -28,13 +28,31 @@ test('record values land in the right Naukri fields', () => {
 test('ready-made work text never goes to Naukri', () => {
   assert.deepEqual(sec('projects').rows.map((x) => x.title), ['Mine'])
   assert.equal(val('employment', 0, 'FIELD_GPT_TEXTAREA_EDIT'), 'Own work')
-  assert.equal(sec('projects').notes.length, 1)
+  assert.equal(sec('projects').notes.length, 2) // the ready-made one left out, the other has no client
 })
 test('several companies and projects each get a row; missing text uses only recorded facts', () => {
   assert.deepEqual(sec('employment').rows.map((x) => x.title), ['Now Ltd', 'Old Ltd'])
   assert.equal(val('employment', 1, 'FIELD_GPT_TEXTAREA_EDIT'), 'Intern at Old Ltd, Jan 2025 to Mar 2025.')
   assert.equal(val('employment', 1, 'FIELD_SUGGESTER_CURRENT_COMPANY_NAME'), 'Old Ltd')
-  const p = naukriPlan(c, { projects: [{ name: 'A', stack: 'Backend: Go\nRole: Dev' }, { name: 'B', bullets: 'Did B' }, { ...ready, bullets: '' }] }).find((s) => s.key === 'projects')
-  assert.deepEqual(p.rows.map((x) => [x.title, x.fields.at(-1).value]), [['A', 'Backend: Go\nRole: Dev'], ['B', 'Did B']])
+  assert.deepEqual(sec('employment').rows.map((x) => x.fields.at(-1).onlyIfEmpty), [false, true]) // never replaces a real description
+  const p = naukriPlan(c, { projects: [{ name: 'A', stack: 'Client: Acme\nRole: Dev' }, { name: 'B', bullets: 'Did B' }, { ...ready, bullets: '' }] }).find((s) => s.key === 'projects')
+  assert.deepEqual(p.rows.map((x) => [x.title, x.fields.at(-1).value]), [['A', 'Client: Acme\nRole: Dev'], ['B', 'Did B']])
+  assert.deepEqual(p.rows.map((x) => x.fields.find((f) => f.label === 'Client')?.value), ['Acme', undefined])
 })
 test('an almost empty resume still gives a plan', () => assert.equal(naukriPlan({}, {}).length, 11))
+
+test('naukri opens only for a complete profile and resume', () => {
+  const profile = { name: 'A B', phone: '9000000000', visitDates: ['01-JAN-2026'], reference: 'R', parentsNo: '9000000001', parentsRel: 'Father', tech: ['Python'],
+    passOuts: [{ type: 'graduation', date: '2020-05' }], expYears: '1', expMonths: '', ctc: '300000', companies: [{ name: 'X', from: '2025-01', to: '', present: true }], signature: 'data:' }
+  const cv = { name: 'A B', designation: 'Dev', phone: '9000000000', email: 'a@b.co', location: 'Pune', dob: '4th Oct 2000', languages: 'Hindi', summary: ['a', 'b', 'c', 'd', 'e', 'f'],
+    skills: [{ cat: 'A', items: 'SQL' }], experience: [{ company: 'X', role: 'Dev', start: 'Jan 2025', end: 'Present', bullets: 'Did x' }],
+    projects: [{ name: 'P', start: 'Jan 2025', end: 'Present', stack: 'Client: Acme', bullets: 'Did p' }], education: [{ degree: 'BCA', institute: 'U', year: 'May 2020', score: '70%' }] }
+  const texts = (c1, r1) => Object.values(naukriMissing(c1, r1)).map((l) => l.map((x) => `${x.at}: ${x.text}`))
+  assert.deepEqual(texts(profile, cv), [[], []])
+  assert.deepEqual(texts({ ...profile, signature: '', companies: [] }, { ...cv, email: 'bad', projects: [{ ...cv.projects[0], stack: '' }] }),
+    [['career: Companies with dates', 'signature: Signature'], ['header: Email', 'projects: P: dates, details and a "Client: name" line']])
+  const fresher = { ...profile, expYears: '0', companies: [], ctc: '' }
+  assert.deepEqual(texts(fresher, { ...cv, experience: [] }), [[], []])
+  assert.deepEqual(texts(fresher, { ...cv, experience: [], projects: [] })[1], ['projects: At least one project'])
+  assert.ok(naukriMissing({}, {}).resume.length > 5)
+})

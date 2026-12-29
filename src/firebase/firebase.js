@@ -57,6 +57,8 @@ const callAdminAuth = (action) => callFunction('admin-auth', action);
 export const adminSetCandidateAuth = callAdminAuth('set');
 export const adminDeleteCandidateAuth = callAdminAuth('delete');
 export const adminGetCandidatePassword = callAdminAuth('get');
+export const adminGetNaukriLogin = callAdminAuth('getNaukri'); // { id } → { user, pass }
+export const adminSetNaukriLogin = callAdminAuth('setNaukri'); // { id, user, pass }; both empty = remove
 
 // Users log in with mobile + password. Firebase Auth needs an email, so each mobile maps
 // to a synthetic address. Must match emailFor() in netlify/functions/admin-auth.mjs.

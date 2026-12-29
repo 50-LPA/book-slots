@@ -99,7 +99,7 @@ export default function CandidateList({ rows, error, refreshing, refresh }) {
     <div className="flex justify-center gap-1.5">
       <IconAction icon={ICONS.eye} tone="sky" label={`View ${r.name}`} onClick={() => go(`#/c/${r.id}/view`)} />
       <IconAction icon={ICONS.pencil} tone="amber" label={`Update ${r.name}`} onClick={() => go(`#/c/${r.id}`)} />
-      {r.phase === 'confirmed' && <IconAction icon={ICONS.document} tone="purple" label={`${r.hasResume ? 'Edit' : 'Build'} resume of ${r.name}`} onClick={() => go(`#/r/${r.id}`)} />}
+      {(r.phase === 'confirmed' || r.hasResume) && <IconAction icon={ICONS.document} tone="purple" label={`${r.hasResume ? 'Edit' : 'Build'} resume of ${r.name}`} onClick={() => go(`#/r/${r.id}`)} />}
       <IconAction icon={ICONS.trash} tone="red" label={`Delete ${r.name}`} onClick={() => removeCandidate(r.id, r.name)} />
     </div>
   )

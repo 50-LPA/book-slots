@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { paginate } from './ResumeView.jsx'
-import { Chips, Input, InsertPicker, MonthYear, Score, Section, TODAY, addBtn, inp, lbl } from './fields.jsx'
+import { Chips, Input, InsertPicker, MonthYear, Score, Section, TODAY, addBtn, inp, lbl, showSection } from './fields.jsx'
 import {
   CITIES, COLORS, COMMON_STACK_KEYS, DESIGNATIONS, FONTS, HOBBIES, LANGUAGES, LISTS, MARITAL, POINTS,
   STACK_KEYS, STACK_OPTIONS, STRENGTHS, TEMPLATES, appendLine, applyStack, profileTech, stackOf, skillCategories, skillIdeas, techDuties, techSkills, designationFor, dobIso, emailIdeas, experienceLine, filledSummary, formatDob,
@@ -32,7 +32,8 @@ const iconBtn = 'h-6 w-6 rounded-md text-sm leading-none text-gray-500 hover:bg-
 // A saved resume opens with the admission profile's details already applied (pullProfile); anything that changed
 // shows as unsaved until Save.
 // draftKey: where unsaved edits are kept on this device.
-export default function ResumeEditor({ candidate, resume, onSave, onBack, draftKey }) {
+// top({ resume, dirty, save, onShow(section) }): optional card above the editor (admin: Naukri autofill).
+export default function ResumeEditor({ candidate, resume, onSave, onBack, draftKey, top }) {
   // Resumes saved before the stack picker existed take the profile's technologies as their stack.
   const [{ base, init }] = useState(() => {
     if (!resume) return { base: null, init: normalize(fromProfile(candidate)) }
@@ -205,6 +206,8 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
   )
 
   return (
+    <>
+    {top?.({ resume: d, dirty, save, onShow: (at) => { setPane('edit'); requestAnimationFrame(() => showSection(document.getElementById('rb-' + at))) } })}
     <section className="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-md sm:px-6 sm:py-6 print:border-0 print:p-0 print:shadow-none">
       <div className="print:hidden">
         <CardHeader
@@ -371,6 +374,7 @@ export default function ResumeEditor({ candidate, resume, onSave, onBack, draftK
         <Icon d={pane === 'edit' ? ICONS.eye : ICONS.pencil} className="h-4 w-4" /> {pane === 'edit' ? 'Preview' : 'Edit'}
       </button>
     </section>
+    </>
   )
 }
 
