@@ -1,5 +1,6 @@
 import { Component, Suspense, lazy, useEffect, useState } from 'react'
 import CandidateList from './CandidateList.jsx'
+import NaukriFill from './NaukriFill.jsx'
 import { Loading, Page } from './ui.jsx'
 import { Toaster, ask, toast } from './toast.jsx'
 import { titleCase } from './options.js'
@@ -99,6 +100,7 @@ function CandidatePage({ id, view, prefill }) {
         onDelete={id && (async () => { if (await removeCandidate(id, record.name)) { leaveFreely(); go('#/candidates') } })}
         onResume={id && record.phase === 'confirmed' && (() => go(`#/r/${id}`))} // resumes only after admission is confirmed
       />
+      {id && <NaukriFill id={id} record={record} />}
       </Suspense>
     </Page>
   )

@@ -1,0 +1,91 @@
+// Candidate record + resume → what to fill in each Naukri profile section. Pure data: it is sent to the Naukri tab, where
+// public/naukri-fill.js types it into the forms. Nothing is saved until the admin clicks Naukri's own Save.
+import { MON, dobIso, lines, parseMonthYear, parseScore, readyLines, readyProjects, splitList, ACHIEVEMENTS, CONTRIBUTIONS, READY_PROJECTS, RESPONSIBILITIES, techDuties } from './resume.js'
+
+const same = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+const isPresent = (v) => /^\s*present\s*$/i.test(v ?? '')
+const my = (v) => parseMonthYear(v ?? '') ?? { m: '', y: '' }
+const filled = (fields) => fields.filter((f) => f.value !== '' && f.value != null && f.value.length !== 0)
+
+// Work text that is still the app's ready-made wording, not the candidate's own: never sent to a public profile.
+function stockLines(tech) {
+  return new Set([...readyProjects(tech).flatMap((p) => lines(p.bullets)), ...techDuties(tech),
+    ...readyLines([...RESPONSIBILITIES, ...CONTRIBUTIONS, ...ACHIEVEMENTS], tech)].map(same))
+}
+
+// → [{ key (Naukri section id), label, rows: [{ title, match, add, fields }], notes }]
+// match = texts that identify an existing row to edit; no match → "Add". Field kinds: text, pick, suggest, radio, chips, languages.
+export function naukriPlan(c, r) {
+  const tech = r.tech ?? c.tech ?? []
+  const stock = stockLines(tech)
+  const own = (text) => lines(text).filter((l) => !stock.has(same(l)))
+  const skills = [...new Set((r.skills ?? []).flatMap((s) => splitList(s.items)))]
+  const period = (id, start, end) => [
+    { kind: 'pick', id: `${id}-startYear`, value: my(start).y }, { kind: 'pick', id: `${id}-startMonth`, value: my(start).m },
+    ...(isPresent(end) ? [] : [{ kind: 'pick', id: `${id}-endYear`, value: my(end).y }, { kind: 'pick', id: `${id}-endMonth`, value: my(end).m }]),
+  ]
+  const out = []
+  const section = (key, label, rows, notes = []) => out.push({ key, label, rows: rows.map((x) => ({ match: [], ...x, fields: filled(x.fields) })).filter((x) => x.fields.length), notes })
+
+  section('resumeHeadline', 'Resume headline', [{ title: 'Headline', fields: [{ kind: 'text', id: 'FIELD_GPT_TEXTAREA_EDIT', label: 'Headline', value: [r.designation, ...skills.slice(0, 8)].filter(Boolean).join(' | ') }] }])
+  section('keySkills', 'Key skills', [{ title: 'Skills', fields: [{ kind: 'chips', id: 'FIELD_PROFILE_KEY_SKILLS', label: 'Skills', value: skills }] }])
+
+  const jobNotes = []
+  section('employment', 'Employment', (r.experience ?? []).filter((e) => e.company?.trim()).map((e) => {
+    const now = isPresent(e.end), text = own(e.bullets)
+    if (text.length < lines(e.bullets).length) jobNotes.push(`${e.company}: ready-made duty lines left out. Write what the candidate really did.`)
+    // Nothing of their own yet: only the facts already in the record, no invented duties.
+    const facts = text.length ? text : [`${e.role || 'Worked'} at ${e.company}${e.start ? `, ${e.start} to ${e.end || 'date not given'}` : ''}.`]
+    return { title: e.company, match: [e.company], add: 'Add employment', fields: [
+      { kind: 'radio', id: `FIELD_CURRENT_EMPLOYMENT-${now ? 'yes' : 'no'}`, label: 'Current job', value: true },
+      ...(now ? [{ kind: 'pick', id: 'exp-years-droope', label: 'Total years', value: String(c.expYears ?? '') }, { kind: 'pick', id: 'exp-months-droope', label: 'Total months', value: String(c.expMonths ?? '') }] : []),
+      { kind: 'suggest', id: 'FIELD_SUGGESTER_CURRENT_COMPANY_NAME', label: 'Company', value: e.company },
+      { kind: 'suggest', id: 'FIELD_SUGGESTER_CURRENT_JOB_TITLE', label: 'Designation', value: e.role },
+      ...period('FIELD-PROFILE-DURATION', e.start, e.end),
+      ...(now ? [{ kind: 'text', id: 'totalAbsCtc_id', label: 'Annual salary', value: String(c.ctc ?? '') }] : []),
+      { kind: 'text', id: 'FIELD_GPT_TEXTAREA_EDIT', label: 'Job profile', value: facts.join('\n') },
+    ] }
+  }), jobNotes)
+
+  const projectNotes = [], readyNames = new Set(READY_PROJECTS.map((p) => same(p.name)))
+  section('projects', 'Projects', (r.projects ?? []).filter((p) => p.name?.trim()).flatMap((p) => {
+    // No description: use the project's own "Key: value" lines (technology, role, domain).
+    const text = own(lines(p.bullets).length ? p.bullets : p.stack)
+    if (!text.length || (!lines(p.bullets).length && readyNames.has(same(p.name)))) { projectNotes.push(`${p.name}: left out, it has no description of the candidate's own work. Add one in the resume.`); return [] }
+    return [{ title: p.name, match: [p.name], add: 'Add project', fields: [
+      { kind: 'text', id: 'FIELD_INPUT_PROJECT_TITLE', label: 'Title', value: p.name },
+      { kind: 'radio', id: `FIELD_RADIO_BUTTONS_PROJECT_STATUS-${isPresent(p.end) ? 'inProgress' : 'finished'}`, label: 'Status', value: true },
+      ...period('FIELD-PROFILE-DURATION-PROJECTDURATION', p.start, p.end),
+      { kind: 'text', id: 'FIELD_GPT_TEXTAREA_EDIT', label: 'Details', value: text.join('\n') },
+    ] }]
+  }), projectNotes)
+
+  const school = (e) => /^(10th|12th|hsc|ssc)$/i.test(e.degree?.trim() ?? '')
+  const eduNotes = []
+  section('education', 'Education', (r.education ?? []).filter((e) => e.degree?.trim()).flatMap((e) => {
+    if (school(e)) { eduNotes.push(`${e.degree}: fill by hand (Naukri needs board and medium).`); return [] }
+    const { n, unit } = parseScore(e.score ?? '') ?? {}, { y } = my(e.year)
+    const level = /^(m\.|mca|mcs|mba|pg)/i.test(e.degree) ? 'Masters/Post-Graduation' : 'Graduation/Diploma'
+    eduNotes.push(`${e.degree}: choose the course and specialization by hand.`)
+    return [{ title: e.degree, match: [e.institute, y && `-${y}`].filter(Boolean), add: 'Add education', fields: [
+      { kind: 'pick', id: 'highest-education', label: 'Education', value: level },
+      { kind: 'suggest', id: 'FIELD_SUGGESTER_UNIVERSITY_INSTITUTE', label: 'University', value: e.institute },
+      { kind: 'pick', id: 'FIELD-COURSE-DURATION-COURSE-DURATION-endYear', label: 'Ending year', value: y },
+      { kind: 'pick', id: 'FIELD-DROPDOWN-GRADING-SYSTEM', label: 'Grading', value: n ? (unit === '%' ? '% Marks' : unit === 'CGPA' ? 'Scale 10' : '') : '' },
+      { kind: 'text', id: 'FIELD_INPUT_MARKS', label: 'Marks', value: n },
+    ] }]
+  }), eduNotes)
+
+  section('profileSummary', 'Profile summary', [{ title: 'Summary', fields: [{ kind: 'text', id: 'FIELD_GPT_TEXTAREA_EDIT', label: 'Summary', value: (r.summary ?? []).map((x) => x.trim()).filter(Boolean).join('\n') }] }])
+  section('careerProfile', 'Career profile', [{ title: 'Preferences', fields: [{ kind: 'chips', id: 'FIELD_PREFERRED_JOB_ROLE', label: 'Preferred role', value: r.designation ? [r.designation] : [] }] }],
+    ['Industry, department, preferred location and salary: ask the candidate, fill by hand.'])
+  const [y, m, d] = dobIso(r.dob).split('-')
+  section('personalDetails', 'Personal details', [{ title: 'Personal', fields: [
+    { kind: 'pick', id: 'date', label: 'Birth date', value: d ? String(Number(d)) : '' }, { kind: 'pick', id: 'month', label: 'Birth month', value: m ? MON[m - 1] : '' }, { kind: 'pick', id: 'year', label: 'Birth year', value: y },
+    { kind: 'text', id: 'FIELD_INPUT_HOMETOWN', label: 'Hometown', value: r.hometown },
+  ] }])
+  section('languages', 'Languages', [{ title: 'Languages', fields: [{ kind: 'languages', id: 'pd-language', label: 'Languages', value: splitList(r.languages) }] }], ['Set proficiency by hand for any language that gets added.'])
+  section('itskills', 'IT skills', [], ['Fill by hand: the record has no version, last used or experience per skill.'])
+  section('resume', 'Resume file', [], ["Upload the PDF by hand with Naukri's Update button."])
+  return out
+}
