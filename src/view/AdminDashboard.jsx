@@ -417,6 +417,12 @@ function toTitleCase(value) {
   return str.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+// "Added By" holding an internal id or mobile instead of a name (older HRs whose candidate no longer exists).
+function looksLikeIdOrMobile(value) {
+  const s = String(value || '').trim();
+  return /^\d{8,}$/.test(s) || /^[A-Za-z0-9_-]{15,}$/.test(s);
+}
+
 function AdminCandidatesTable({
   candidates,
   slots = [],
@@ -2710,7 +2716,7 @@ function AdminHRsTable({
   const addedByOptions = useMemo(() => {
     const values = hrs
       .map((h) => (h.addedBy || '').trim())
-      .filter((v) => v && v.toLowerCase() !== 'admin');
+      .filter((v) => v && v.toLowerCase() !== 'admin' && !looksLikeIdOrMobile(v));
     return [...new Set(values)].sort((a, b) => a.localeCompare(b));
   }, [hrs]);
 
@@ -2789,15 +2795,7 @@ function AdminHRsTable({
     const addedByRaw = String(hr.addedBy || '').trim();
     if (!addedByRaw) return '–';
 
-    // Hide internal ids/uids/mobiles in "Added By" column
-    const looksLikeIdOrMobile = (val) => {
-      const s = String(val || '').trim();
-      if (!s) return false;
-      if (/^\d{8,}$/.test(s)) return true; // mobile-like
-      if (/^[A-Za-z0-9_-]{15,}$/.test(s) && !/\s/.test(s)) return true; // uid/firestore-like
-      return false;
-    };
-    if (looksLikeIdOrMobile(addedByRaw)) return '–';
+    if (looksLikeIdOrMobile(addedByRaw)) return '–'; // internal id, not a name
 
     const isAdminAdded = addedByRaw.toLowerCase() === 'admin';
     const hasCandidate =
@@ -4769,22 +4767,18 @@ export default function AdminDashboard() {
   }, [activeTab]);
 
   // HRs from the device copy (only changed docs are read); bumped after each HR write to pick it up.
+  // Opening the HRs tab asks again (at most every 5 min, see syncedCollection), so HRs candidates add meanwhile show up.
   const [hrsReloadKey, setHrsReloadKey] = useState(0);
   const reloadHrs = () => setHrsReloadKey((k) => k + 1);
+  const hrsLoadedKeyRef = useRef(null); // the reload key the list on screen was loaded for
+  const onHrsTab = activeTab === 'hrs';
   useEffect(() => {
+    const loaded = hrsLoadedKeyRef.current === hrsReloadKey;
+    if (loaded && !onHrsTab) return undefined;
     let cancelled = false;
 
-    const looksLikeIdOrMobile = (val) => {
-      const s = String(val || '').trim();
-      if (!s) return false;
-      // mobile-like
-      if (/^\d{8,}$/.test(s)) return true;
-      // firestore id-like / uid-like
-      if (/^[A-Za-z0-9_-]{15,}$/.test(s) && !/\s/.test(s)) return true;
-      return false;
-    };
     
-    getCollectionDocs('hrs', { fresh: hrsReloadKey > 0 }).then(
+    getCollectionDocs('hrs', { fresh: hrsReloadKey > 0 && !loaded }).then(
       async (hrDocs) => {
         const firestoreHRs = [];
 
@@ -4852,6 +4846,7 @@ export default function AdminDashboard() {
         });
 
         setHrs(enrichedFirestoreHRs);
+        hrsLoadedKeyRef.current = hrsReloadKey;
       },
       (err) => {
         console.error('Error loading HRs:', err);
@@ -4861,7 +4856,7 @@ export default function AdminDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [hrsReloadKey]);
+  }, [hrsReloadKey, onHrsTab]);
 
   const [slotFilter, setSlotFilter] = useState('all');
   const [slotSearch, setSlotSearch] = useState('');
@@ -5046,8 +5041,8 @@ export default function AdminDashboard() {
 
   const filteredHRs = useMemo(() => {
     return hrs.filter((hr) => {
-      if (!hrSearch.trim()) return true;
-      const q = hrSearch.toLowerCase();
+      const q = hrSearch.trim().toLowerCase();
+      if (!q) return true;
       const name = String(hr.name || '').toLowerCase();
       const email = String(hr.email || '').toLowerCase();
       const mobile = String(hr.mobile || '').toLowerCase();
