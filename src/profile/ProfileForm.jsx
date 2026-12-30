@@ -29,7 +29,7 @@ const TERMS = [
   ['No Post-Placement Support:', 'No job, technical, or other support after placement.'],
   ['Min. 1 Mock Interview:', 'Mandatory before live interviews.'],
   ['₹20,000 Advance:', 'Non-refundable, even if no interview is attended.'],
-  ['Resume:', 'Prepared by us; Naukri profile will only be consulted & reviewed only, not created from our end.'],
+  ['Resume & Naukri:', 'Filled by us with your true details. You create the Naukri account; we store its login securely.'],
   ['Advance is Separate:', 'It is not part of the final payment.'],
   [
     'Final Payment:',
