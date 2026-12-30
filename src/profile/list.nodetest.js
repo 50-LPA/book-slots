@@ -1,7 +1,7 @@
 // Run: npm run test:profile
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_FILTERS, filterRows, gapOf, paginate, lastVisit, mergeRows, sortRows, visitNum } from './list.js'
+import { DEFAULT_FILTERS, filterRows, gapOf, paginate, lastVisit, mergeRows, sortRows, visitNum, loginFields } from './list.js'
 
 const rows = [
   { id: 'a', name: 'Asha', visitDates: ['05-OCT-2026', '12-SEP-2026'], phase: 'confirmed', advanceAmount: '20000', ctc: '900000', tech: ['JAVA'],
@@ -60,3 +60,9 @@ test('sync merge: changed rows replace cached ones, new ones join, newest first'
   assert.equal(mergeRows(cache, []).length, 2)
 })
 
+
+test('loginFields: name, technology and experience for the login record; missing details are left out', () => {
+  assert.deepEqual(loginFields({ name: 'A B', tech: ['Data Engg', 'Other', 'COBOL'], expYears: '2', expMonths: '6' }), { name: 'A B', technology: ['Data Engineering'], experience: '2.5' })
+  assert.deepEqual(loginFields({ name: 'A B', tech: [], expYears: '0', expMonths: '' }), { name: 'A B', experience: '0' })
+  assert.deepEqual(loginFields(undefined), {})
+})

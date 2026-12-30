@@ -22,10 +22,10 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/candidates/$(request.auth.uid)).data.get('isActive', true) != false
         && get(/databases/$(database)/documents/candidates/$(request.auth.uid)).data.get('isSelected', false) != true;
     }
-    // Candidates may edit their profile and deactivate themselves (2-week rule), never reactivate.
+    // Technology and experience come from the admission profile (admin). Candidates may add their selection details and deactivate themselves (2-week rule), never reactivate.
     function candidateSelfEditOk() {
       let keys = request.resource.data.diff(resource.data).affectedKeys();
-      return keys.hasOnly(['experience', 'technologies', 'technology', 'isActive', 'status',
+      return keys.hasOnly(['isActive', 'status',
           'selected', 'isSelected', 'selectedDate', 'joiningDate', 'selectedCompany', 'package',
           'selectedPackage', 'hrName', 'hrMobile', 'hrEmail', 'aadhar', 'pan',
           'familyMemberName', 'familyMemberMobile', 'permanentAddress', 'permAddress', 'updatedAt'])
@@ -35,6 +35,12 @@ service cloud.firestore {
       return data.get('candidateMobile', '') == myMobile()
           || data.get('candidateId', '') == request.auth.uid
           || data.get('candidateId', '') == myMobile();
+    }
+
+    // No booking before the candidate's own admission profile is signed.
+    function signedAdmission(id) {
+      let p = get(/databases/$(database)/documents/admissionProfiles/$(id)).data;
+      return p.get('phone', '') == myMobile() && p.get('signature', '') != '';
     }
 
     // Readable candidate passwords, written only by netlify/functions/admin-auth.mjs.
@@ -64,6 +70,7 @@ service cloud.firestore {
       allow create: if isAdmin()
         || (activeCandidate()
             && ownsEvent(request.resource.data)
+            && signedAdmission(request.resource.data.get('admissionId', ''))
             && request.resource.data.status == 'Pending Approval'
             && request.resource.data.get('isApproved', false) == false);
       // A candidate may only add their interview feedback; every other field, on every slot, is admin-only.
@@ -95,14 +102,26 @@ service cloud.firestore {
     }
     function validProfile(d) {
       return d.name is string && d.name.size() > 0 && d.name.size() <= 200
-        && text(d, 'phone', 10) && text(d, 'parentsNo', 10) && text(d, 'spouseNo', 10)
+        && text(d, 'phone', 10) && text(d, 'email', 200) && text(d, 'parentsNo', 10) && text(d, 'spouseNo', 10)
         && text(d, 'reference', 200)
-        && maxList(d, 'visitDates', 50) && text(d, 'signDate', 20)
+        && maxList(d, 'visitDates', 50) && text(d, 'signDate', 20) && text(d, 'signedAt', 40)
         && text(d, 'passOut', 7) && maxList(d, 'passOuts', 10)
         && (!('phase' in d) || d.phase in ['inquiry', 'confirmed'])
         && maxList(d, 'tech', 20) && maxList(d, 'companies', 50)
         && (!('hasResume' in d) || d.hasResume is bool) && (!('resumeAt' in d) || d.resumeAt is timestamp)
         && text(d, 'signature', 400000); // drawn signature (PNG data URL), kept small by the app
+    }
+    // Filled in by the admin: same list as profileMissing in src/profile/options.js. A fresher needs no company or CTC.
+    function profileComplete(d) {
+      let years = d.get('expYears', '');
+      let months = d.get('expMonths', '');
+      return d.get('phone', '').size() == 10 && d.get('visitDates', []).size() > 0 && d.get('reference', '') != ''
+        && d.get('parentsNo', '').size() == 10 && d.get('parentsRel', '') != ''
+        && d.get('spouseNo', '').size() == 10 && d.get('spouseRel', '') != '' && d.get('tech', []).size() > 0
+        && (d.get('passOut', '') != '' || d.get('passOuts', []).size() > 0)
+        && !(years == '' && months == '')
+        && ((years in ['', '0', '00'] && months in ['', '0', '00'])
+          || (d.get('companies', []).size() > 0 && d.get('ctc', '') != ''));
     }
     function validResume(d) {
       return d.keys().size() <= 40 && text(d, 'name', 200) && text(d, 'phone', 20) && text(d, 'email', 200)
@@ -118,8 +137,12 @@ service cloud.firestore {
       allow create: if validProfile(request.resource.data) && (isAdmin()
         || (signedIn() && request.resource.data.get('phone', '') == myMobile()
             && request.resource.data.keys().hasOnly(['name', 'phone', 'phase', 'createdAt', 'updatedAt'])));
+      // They may also sign it, once, when the admin has filled it in: a saved signature is final for them.
       allow update: if validProfile(request.resource.data) && ((signedIn() && resource.data.get('phone', '') == myMobile()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasResume', 'resumeAt', 'updatedAt']))
+            && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasResume', 'resumeAt', 'updatedAt'])
+              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['signature', 'signedAt', 'signDate', 'updatedAt'])
+                && resource.data.get('signature', '') == '' && profileComplete(resource.data)
+                && request.resource.data.get('signature', '').matches('data:image/(png|webp);base64,[A-Za-z0-9+/=]+'))))
         || isAdmin());
     }
 

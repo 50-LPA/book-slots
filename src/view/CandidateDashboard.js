@@ -1445,7 +1445,7 @@ function CandidateHrsList({
 }
 
 // Main Dashboard Component
-export default function CandidateDashboard() {
+export default function CandidateDashboard({ admissionId }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { currentUser } = useAuth();
@@ -1822,6 +1822,7 @@ export default function CandidateDashboard() {
     sessionStorage.removeItem('sb_user');
     clearSyncedCollections();
     forgetHrIndex();
+    import('../profile/data.js').then((m) => m.clearCache()).catch(() => {}); // the next login re-reads the profile and its signature
     signOut(auth).catch(() => {});
     navigate('/login', { replace: true });
   };
@@ -1874,6 +1875,7 @@ export default function CandidateDashboard() {
       >
         {showBookSlot ? (
           <BookSlot
+            admissionId={admissionId}
             candidateProfile={candidateProfile}
             candidateSlots={candidateSlots}
             onClose={() => setShowBookSlot(false)}

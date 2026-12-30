@@ -1,6 +1,7 @@
 // Candidate record + resume → what to fill in each Naukri profile section. Pure data: it is sent to the Naukri tab, where
 // public/naukri-fill.js types it into the forms. Nothing is saved until the admin clicks Naukri's own Save.
 import { MON, POINTS, datesProblem, dobIso, emailProblem, lines, parseMonthYear, parseScore, phoneProblem, readyLines, readyProjects, splitList, ACHIEVEMENTS, CONTRIBUTIONS, READY_PROJECTS, RESPONSIBILITIES, techDuties } from './resume.js'
+import { profileMissing } from './options.js'
 
 const same = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 const isPresent = (v) => /^\s*present\s*$/i.test(v ?? '')
@@ -95,8 +96,8 @@ export function naukriPlan(c, r) {
 
 // What is still missing before Naukri can be filled → { profile: [], resume: [] } (both empty = complete);
 // items are { text, at }, at = the section to open: data-at in ProfileForm.jsx, rb-<at> in ResumeEditor.jsx.
-// Not asked for: spouse/sibling number, advance, phase, hometown, achievements, hobbies, strengths, marital status (optional
-// or not for everyone); a fresher (0 experience) needs no company or CTC, but then at least one project.
+// Not asked for: hometown, achievements, hobbies, strengths, marital status (optional or not for everyone), and what
+// profileMissing leaves out; a fresher (0 experience) needs at least one project.
 export function naukriMissing(c, r) {
   const has = (v) => !!String(v ?? '').trim()
   const list = (pairs) => pairs.filter(([ok]) => !ok).map(([, text, at]) => ({ text, at }))
@@ -105,13 +106,7 @@ export function naukriMissing(c, r) {
   const edu = (r.education ?? []).filter((e) => has(e.degree) || has(e.institute))
   const dated = (x) => has(x.start) && has(x.end) && !datesProblem(x.start, x.end)
   return {
-    profile: list([
-      [has(c.name), 'Name', 'details'], [has(c.phone) && !phoneProblem(c.phone), 'Mobile', 'details'], [(c.visitDates ?? []).some(has), 'Visit date', 'details'],
-      [has(c.reference), 'Reference', 'details'], [has(c.parentsNo) && has(c.parentsRel), 'Parents number and relation', 'details'], [c.tech?.length, 'Technology', 'tech'],
-      [(c.passOuts ?? []).some((p) => p.type && has(p.date)) || has(c.passOut), 'Pass-out', 'career'],
-      [!works || ((c.companies ?? []).length && c.companies.every((x) => has(x.name) && has(x.from) && (x.present || has(x.to)))), 'Companies with dates', 'career'],
-      [has(c.expYears) || has(c.expMonths), 'Total experience', 'experience'], [!works || has(c.ctc), 'CTC', 'experience'], [has(c.signature), 'Signature', 'signature'],
-    ]),
+    profile: [...profileMissing(c), ...list([[has(c.signature), 'Signature', 'signature']])],
     resume: list([
       [has(r.name), 'Name', 'header'], [has(r.designation), 'Designation', 'header'], [has(r.phone) && !phoneProblem(r.phone), 'Phone', 'header'], [has(r.email) && !emailProblem(r.email), 'Email', 'header'],
       [(r.summary ?? []).filter(has).length >= POINTS.summary.required, `Summary: at least ${POINTS.summary.required} points`, 'summary'], [(r.skills ?? []).some((s) => has(s.items)), 'Skills', 'skills'],

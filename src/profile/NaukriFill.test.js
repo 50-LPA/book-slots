@@ -8,7 +8,7 @@ beforeEach(() => {
   adminGetNaukriLogin.mockResolvedValue({ data: { user: '', pass: '' } })
   adminSetNaukriLogin.mockReset().mockResolvedValue({ data: { ok: true } })
 })
-const candidate = { id: 'c1', name: 'Test Person', phone: '9000000000', visitDates: ['01-JAN-2026'], reference: 'R', parentsNo: '9000000001', parentsRel: 'Father', tech: ['Python'],
+const candidate = { id: 'c1', name: 'Test Person', phone: '9000000000', visitDates: ['01-JAN-2026'], reference: 'R', parentsNo: '9000000001', parentsRel: 'Father', spouseNo: '9000000002', spouseRel: 'Sister', tech: ['Python'],
   passOut: '2020-05', expYears: '1', ctc: '300000', companies: [{ name: 'X', from: '2025-01', present: true }], signature: 'data:' }
 const resume = { name: 'Test Person', email: 'a@b.co', phone: '9000000000', designation: 'Tester', location: 'Pune', dob: '4th Oct 2000', languages: 'Hindi', summary: ['a', 'b', 'c', 'd', 'e', 'f'],
   skills: [{ cat: 'A', items: 'SQL' }], experience: [{ company: 'X', role: 'Dev', start: 'Jan 2025', end: 'Present', bullets: 'Did x' }], projects: [],

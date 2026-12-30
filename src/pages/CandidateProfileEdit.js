@@ -6,7 +6,6 @@ import { db } from '../firebase/firebase';
 import {
   SelectedFields,
   SelectedToggle,
-  TechMultiSelect,
   selectionFormFromDoc,
   selectionPayload,
   validateSelection,
@@ -29,7 +28,6 @@ export function CandidateProfileEditForm({ userName = '', hrs = [], profile = nu
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [candidateDocId, setCandidateDocId] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const [form, setForm] = useState({
@@ -83,41 +81,22 @@ export function CandidateProfileEditForm({ userName = '', hrs = [], profile = nu
 
   const validate = () => {
     if (!candidateDocId) return 'Candidate profile not found.';
-    const experience = form.experience.trim();
-    if (!form.technology.length) return 'Select at least one technology.';
-    if (!/^\d+(\.\d{1,2})?$/.test(experience) || parseFloat(experience) > 20) {
-      return 'Experience must be a number between 0 and 20 with at most two decimal places.';
-    }
-    return form.selected ? validateSelection(form) : '';
+    return validateSelection(form);
   };
 
   const persist = async () => {
     try {
       setSaving(true);
       setError('');
-      setSuccess('');
-      const technologies = form.technology;
       await updateDoc(doc(db, 'candidates', candidateDocId), {
-        experience: form.experience.trim(),
-        technologies,
-        technology: technologies.join(', '),
         ...selectionPayload(form),
         // Selected candidates are deactivated and can no longer log in.
-        ...(form.selected && { isActive: false, status: 'Inactive' }),
+        isActive: false,
+        status: 'Inactive',
         updatedAt: serverTimestamp(),
       });
 
-      if (form.selected) {
-        onLogout?.();
-        return;
-      }
-
-      try {
-        sessionStorage.setItem('sb_user', JSON.stringify({ ...session, technologies }));
-      } catch {
-        // ignore session write errors
-      }
-      setSuccess('Profile updated successfully.');
+      onLogout?.();
     } catch (err) {
       setShowPreview(false);
       setError(isQuotaError(err) ? 'Failed to update profile. Please try again later.' : err?.message || 'Failed to update profile.');
@@ -128,12 +107,11 @@ export function CandidateProfileEditForm({ userName = '', hrs = [], profile = nu
 
   const onSave = (e) => {
     e.preventDefault();
-    setSuccess('');
+    if (!form.selected) return; // nothing else is edited here
     const msg = validate();
     setError(msg);
     if (msg) return;
-    if (form.selected) setShowPreview(true);
-    else persist();
+    setShowPreview(true);
   };
 
   const previewRows = [
@@ -165,38 +143,26 @@ export function CandidateProfileEditForm({ userName = '', hrs = [], profile = nu
       ) : (
         <>
           {error ? <p className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
-          {success ? <p className="mb-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{success}</p> : null}
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-4 mt-10">
-            <div className="flex flex-col gap-1 md:col-span-1">
-              <label className="text-xs sm:text-sm font-semibold text-slate-700"><i className="fa-solid fa-code mr-1.5 text-purple-500" aria-hidden="true" />
-                <span className="text-red-500">*</span> Technology
-              </label>
-              <TechMultiSelect
-                value={form.technology}
-                onChange={(technology) => setForm((prev) => ({ ...prev, technology }))}
-              />
-            </div>
-            <div className="flex flex-col gap-1 md:col-span-1">
-              <label className="text-xs sm:text-sm font-semibold text-slate-700"><i className="fa-solid fa-briefcase mr-1.5 text-purple-500" aria-hidden="true" />
-                <span className="text-red-500">*</span> Experience
-              </label>
-              <input
-                type="text"
-                value={form.experience}
-                onChange={(e) => setForm((prev) => ({ ...prev, experience: e.target.value.replace(/[^\d.]/g, '') }))}
-                placeholder="0–20 (e.g., 2 or 2.5)"
-                className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-200"
-              />
-            </div>
+            {/* From the admission profile, which only the admin edits. */}
+            {[['Technology', 'fa-code', form.technology.join(', ')], ['Experience', 'fa-briefcase', form.experience && `${form.experience} years`]].map(([label, icon, value]) => (
+              <div key={label} className="flex flex-col gap-1">
+                <p className="text-xs sm:text-sm font-semibold text-slate-700"><i className={`fa-solid ${icon} mr-1.5 text-purple-500`} aria-hidden="true" />{label}</p>
+                <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:text-sm text-slate-700">{value || '-'}</p>
+              </div>
+            ))}
             <SelectedToggle
               checked={form.selected}
               onChange={(selected) => setForm((prev) => ({ ...prev, selected }))}
             />
           </div>
 
+          <p className="mt-2 text-xs text-slate-500">Technology and experience come from your admission profile. Contact admin to change them.</p>
+
           {form.selected && <SelectedFields form={form} setForm={setForm} hrs={hrs} />}
 
+          {form.selected && (
           <div className="mt-3 flex justify-end">
             <button
               type="submit"
@@ -207,6 +173,7 @@ export function CandidateProfileEditForm({ userName = '', hrs = [], profile = nu
               {saving ? 'Saving...' : 'Save'}
             </button>
           </div>
+          )}
         </>
       )}
 

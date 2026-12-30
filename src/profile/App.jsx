@@ -5,7 +5,7 @@ import { Loading, Page } from './ui.jsx'
 import { Toaster, ask, toast } from './toast.jsx'
 import { titleCase } from './options.js'
 import { leaveFreely, mayLeave, navigated } from './unsaved.js'
-import { DRAFT, cached, findByPhone, firstSyncDone, getCandidate, getResume, removeCandidate, saveCandidate, saveResume, synced, useCandidates } from './data.js'
+import { DRAFT, cached, findByPhone, firstSyncDone, getCandidate, getResume, profilesByPhone, removeCandidate, saveCandidate, saveResume, synced, useCandidates } from './data.js'
 
 // Profile page (form, timeline, signature pad) loads in its own file; fetched in the background when the app opens.
 const loadForm = () => import('./ProfileForm.jsx')
@@ -68,16 +68,16 @@ function CandidatePage({ id, view, prefill, showAt }) {
 
   // Resolves true when saved (the form then shows "Saved"), false when the user chose something else.
   const save = async (f) => {
-    // Same phone number already saved for someone else? Offer to open that record instead.
-    const other = f.phone && (await findByPhone(f.phone, id))
+    // One profile per mobile. Already saved for someone else? Offer to open that record instead.
+    const other = f.phone && (await profilesByPhone(f.phone)).find((r) => r.id !== id)
     if (other) {
       const choice = await ask({
         title: 'Phone number already saved',
-        message: `${other.name || 'Another candidate'} is already saved with phone ${f.phone}.`,
-        buttons: [{ label: 'Open that record', value: 'open' }, { label: 'Save anyway', value: 'save', tone: 'plain' }, { label: 'Cancel', value: null, tone: 'plain' }],
+        message: `${other.name || 'Another candidate'} is already saved with phone ${f.phone}. A mobile can have only one admission profile: the candidate's login opens it.`,
+        buttons: [{ label: 'Open that record', value: 'open' }, { label: 'Cancel', value: null, tone: 'plain' }],
       })
       if (choice === 'open') go(`#/c/${other.id}`)
-      if (choice !== 'save') return false
+      return false
     }
     const newId = await saveCandidate(id, f)
     toast(`${titleCase(f.name)} saved.`)

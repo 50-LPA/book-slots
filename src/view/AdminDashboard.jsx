@@ -13,6 +13,7 @@ import {
   deleteDoc,
   setDoc,
   deleteField,
+  writeBatch,
 } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { mayLeave, navigated } from '../profile/unsaved.js';
@@ -61,7 +62,9 @@ import { parseISOToDate } from '../calendar';
 import WeekCalendar from '../Components/WeekCalendar';
 import ConfirmDeleteModal from '../Components/ConfirmDeleteModal';
 import { downloadWithSaveAs } from '../utils/downloadUtils';
-import { synced as syncProfiles, useCandidates as useProfiles } from '../profile/data.js';
+import { clearCache as clearProfiles, profilesByPhone, sync as resyncProfiles, synced as syncProfiles, useCandidates as useProfiles } from '../profile/data.js';
+import { loginFields } from '../profile/list.js';
+import { profileMissing } from '../profile/options.js';
 import { saveAs } from 'file-saver';
 import {
   SelectedFields,
@@ -153,6 +156,7 @@ function AdminHeader({ activeTab, onChangeTab }) {
     sessionStorage.removeItem('sb_user');
     // Profile pages keep a local copy of candidate profiles and resume drafts (src/profile/data.js): don't leave it on the device.
     Object.keys(localStorage).filter((k) => k.startsWith('admission-profile:') || k.startsWith('slot-profile:')).forEach((k) => localStorage.removeItem(k));
+    clearProfiles();
     clearSyncedCollections(); // device copies of candidates / HRs / events
     forgetHrIndex();
     signOut(auth).catch(() => {});
@@ -486,7 +490,7 @@ function AdminCandidatesTable({
     }
     return '-';
   };
-  // Profile / resume created? Coloured = yes, grey = not yet. From the profiles' device copy (synced by updatedAt).
+  // Where the admission profile and resume stand. From the profiles' device copy (synced by updatedAt).
   const { rows: profiles } = useProfiles();
   useEffect(() => { syncProfiles(); }, []);
   const profileByMobile = useMemo(
@@ -496,7 +500,8 @@ function AdminCandidatesTable({
   const docIcons = (c) => {
     if (!profiles) return null;
     const p = profileByMobile.get(normalizeMobile(c.mobile).slice(-10));
-    // Round tinted chips; grey = not created yet.
+    const missing = p && !p.signature ? profileMissing(p) : [];
+    // Round tinted chips; grey = not created yet. Admission profile: red = incomplete, amber = not signed, indigo = signed.
     const icon = (fa, on, label, tone) => (
       <span role="img" aria-label={label} title={label}
         className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] ${on ? tone : 'bg-slate-100 text-slate-300'}`}>
@@ -505,7 +510,12 @@ function AdminCandidatesTable({
     );
     return (
       <span className="ml-auto inline-flex shrink-0 items-center gap-1 pl-2">
-        {icon('fa-file-signature', p, p ? 'Admission profile created' : 'No admission profile yet', 'bg-indigo-100 text-indigo-600')}
+        {icon('fa-file-signature', p,
+          !p ? 'No admission profile yet: cannot use the app'
+            : p.signature ? 'Admission profile signed'
+            : missing.length ? `Admission profile incomplete: cannot use the app. Still to fill: ${missing.map((m) => m.text).join(', ')}`
+            : 'Admission profile complete, waiting for the candidate to sign',
+          p?.signature ? 'bg-indigo-100 text-indigo-600' : missing.length ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600')}
         {icon('fa-file-lines', p?.hasResume, p?.hasResume ? 'Resume created' : 'No resume yet', 'bg-emerald-100 text-emerald-600')}
       </span>
     );
@@ -985,24 +995,19 @@ function AdminAddCandidateForm({ onBack, onSubmit }) {
       .slice(0, 8);
   }, [form.name, profiles]);
   const fillFromProfile = (p) => {
-    const tech = [], unmatched = [];
-    for (const t of p.tech || []) {
-      const opt = canonicalTech(t); // profiles and candidates share one list
-      if (TECHNOLOGIES.includes(opt) && opt !== 'Other') { if (!tech.includes(opt)) tech.push(opt); } else unmatched.push(t);
-    }
-    const years = Number(p.expYears) || 0, months = Number(p.expMonths) || 0;
+    const fields = loginFields(p); // profiles and candidates share one technology list
+    const unmatched = (p.tech || []).filter((t) => !fields.technology?.includes(canonicalTech(t)));
     const mobile = sanitizeCandidateMobileInput(String(p.phone || ''));
+    const reference = String(p.reference || '').trim();
     setForm((prev) => ({
       ...prev,
-      name: p.name || prev.name,
+      ...fields,
       mobile: mobile || prev.mobile,
       password: mobile ? mobilePassword(mobile) : prev.password,
-      experience: years || months ? String(+(years + months / 12).toFixed(2)) : prev.experience,
-      technology: tech.length ? tech : prev.technology,
     }));
     setNameOpen(false);
     setError('');
-    const notes = [!mobile && 'no mobile in the profile, enter it', unmatched.length && `pick technology for: ${unmatched.join(', ')}`].filter(Boolean);
+    const notes = [p.phase !== 'confirmed' && 'the profile is still an Inquiry, set it to Confirmed first', reference && `their reference is ${reference}, choose Referred By to match`, !mobile && 'no mobile in the profile, enter it', unmatched.length && `pick technology for: ${unmatched.join(', ')}`].filter(Boolean);
     setSuccessMessage(`Filled from ${p.name}'s admission profile.${notes.length ? ` Note: ${notes.join('; ')}.` : ''}`);
   };
   const onNameKeyDown = (e) => {
@@ -1087,17 +1092,27 @@ function AdminAddCandidateForm({ onBack, onSubmit }) {
         return;
       }
 
-      const techString = form.technology.join(', ');
+      // The login opens the admission profile with this mobile: it has to exist and be confirmed.
+      const [profile] = await profilesByPhone(trimmedMobile);
+      if (profile?.phase !== 'confirmed') {
+        setError(profile
+          ? `${profile.name}'s admission profile is still an Inquiry. Set it to Confirmed in Admission Profiles, then add the login.`
+          : 'No admission profile has this mobile number. Create it in Admission Profiles first, then add the login.');
+        setLoading(false);
+        return;
+      }
+      const fields = { name: trimmedName, technology: form.technology, experience: trimmedExperience, ...loginFields(profile) };
 
       const candidateData = {
-        name: trimmedName,
+        name: fields.name,
         mobile: trimmedMobile,
         approvedByAdmin: true,
-        technology: techString,
+        technology: fields.technology.join(', '),
+        technologies: fields.technology,
         // store both spellings for compatibility with existing data
         refereedBy: form.referredBy.trim(),
         referredBy: form.referredBy.trim(),
-        experience: form.experience?.trim() || '',
+        experience: fields.experience,
         isActive: true,
         status: 'Active',
         lastActivatedAt: Date.now(),
@@ -1127,11 +1142,9 @@ function AdminAddCandidateForm({ onBack, onSubmit }) {
       if (typeof onSubmit === 'function') {
         onSubmit({
           firestoreId: docRef.id,
-          name: trimmedName,
+          ...fields,
           mobile: trimmedMobile,
-          experience: form.experience?.trim() || '',
           password: trimmedPassword,
-          technology: form.technology || [],
           referredBy: form.referredBy?.trim() || '',
         });
       }
@@ -1435,7 +1448,7 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
           (name && String(h.addedBy || '').trim().toLowerCase() === name)),
     );
   }, [hrs, candidate]);
-  const [form, setForm] = useState({
+  const [typed, setForm] = useState({
     name: candidate?.name || '',
     mobile: candidate?.mobile || '',
     experience: candidate?.experience || '',
@@ -1444,6 +1457,14 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
     referredBy: candidate?.referredBy || 'Viraj Kadam Sir',
     ...selectionFormFromDoc(candidate || {}),
   });
+  // Name, technology and experience come from the admission profile (the main record) when it has them.
+  const { rows: profiles } = useProfiles();
+  useEffect(() => { syncProfiles(); }, []);
+  const oldMobile = String(candidate?.mobile ?? '').trim();
+  const profile = profiles?.find((p) => p.phone && p.phone === oldMobile);
+  const fromProfile = loginFields(profile);
+  const form = { ...typed, ...fromProfile };
+  const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [savedPassword, setSavedPassword] = useState('');
 
@@ -1533,7 +1554,7 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
       return;
     }
     const expNum = parseFloat(trimmedExperience);
-    if (Number.isNaN(expNum) || expNum < 0 || expNum > 20) {
+    if (!fromProfile.experience && (Number.isNaN(expNum) || expNum < 0 || expNum > 20)) {
       setError('Experience must be a number between 0 and 20 with at most two decimal places.');
       return;
     }
@@ -1546,19 +1567,36 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
       }
     }
 
+    const uid = candidate?.firestoreId;
+    if (!uid) {
+      setError('This candidate has no saved record. Reload the page and try again.');
+      return;
+    }
+    const mobileChanged = trimmedMobile !== oldMobile;
+    let loginMoved = false;
+    setSaving(true);
     try {
-      const techString = form.technology.join(', ');
+      let linked = null;
+      if (mobileChanged) {
+        const [mine, taken] = await Promise.all([oldMobile ? profilesByPhone(oldMobile) : [], profilesByPhone(trimmedMobile)]);
+        linked = mine[0];
+        if (linked && taken.length) {
+          setError(`${trimmedMobile} is already on ${taken[0].name}'s admission profile. Correct that profile first.`);
+          return;
+        }
+      }
 
       const candidateData = {
         name: form.name.trim(),
-        mobile: form.mobile.trim(),
+        mobile: trimmedMobile,
         password: deleteField(), // purge any legacy plaintext password
         updatedAt: serverTimestamp(),
         approvedByAdmin: true,
-        technology: techString,
+        technology: form.technology.join(', '),
+        technologies: form.technology, // read first (techOf): both are kept the same
         refereedBy: form.referredBy,
         referredBy: form.referredBy,
-        experience: form.experience?.trim() || '',
+        experience: trimmedExperience,
         isActive: candidate?.status ? candidate.status === 'Active' : (candidate?.isActive !== false),
         status: candidate?.status ? candidate.status : (candidate?.isActive !== false ? 'Active' : 'Inactive'),
         lastActivatedAt:
@@ -1567,30 +1605,36 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
         ...selectionPayload(form),
       };
 
-      if (candidate?.firestoreId) {
-        const mobileChanged = trimmedMobile !== String(candidate.mobile ?? '').trim();
-        if (trimmedPassword || mobileChanged) {
-          try {
-            await adminSetCandidateAuth({
-              uid: candidate.firestoreId,
-              mobile: trimmedMobile,
-              ...(trimmedPassword && { password: trimmedPassword }),
-            });
-          } catch (authErr) {
-            setError(authErr?.message || 'Failed to update login details.');
-            return;
-          }
-        }
-        await updateDoc(doc(db, 'candidates', candidate.firestoreId), candidateData);
-        await syncCandidateDisplayNameOnEvents({
-          mobile: trimmedMobile,
-          firestoreId: candidate.firestoreId,
-          candidateName: form.name.trim(),
-        });
+      if (trimmedPassword || mobileChanged) {
+        await adminSetCandidateAuth({ uid, mobile: trimmedMobile, ...(trimmedPassword && { password: trimmedPassword }) });
+        loginMoved = mobileChanged;
       }
+      // The login finds its admission profile by mobile, so both change together. The mobile is a signed detail: sign again.
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'candidates', uid), candidateData);
+      if (linked) batch.update(doc(db, 'admissionProfiles', linked.id), { phone: trimmedMobile, signature: '', signedAt: '', updatedAt: serverTimestamp() });
+      await batch.commit();
+      loginMoved = false;
+      if (linked) resyncProfiles().catch(() => {});
     } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error('Failed to update candidate in Firestore:', err);
+      console.error('Failed to update candidate:', err);
+      // Put the login back on the old mobile, so it still matches the record that was not saved.
+      if (loginMoved) await adminSetCandidateAuth({ uid, mobile: oldMobile }).catch(() => {});
+      setError(friendlyMessage(err, 'The candidate was not saved. Please try again.'));
+      return;
+    } finally {
+      setSaving(false);
+    }
+
+    // Slots carry the name and mobile too.
+    if (mobileChanged || form.name.trim() !== String(candidate.name ?? '').trim()) {
+      try {
+        await syncCandidateDisplayNameOnEvents({ mobile: trimmedMobile, previousMobile: mobileChanged ? oldMobile : '', firestoreId: uid, candidateName: form.name.trim() });
+      } catch (err) {
+        console.error('Failed to update the slots of this candidate:', err);
+        // eslint-disable-next-line no-alert
+        alert('Candidate saved, but the name or mobile on their slots was not updated. Edit and save again.');
+      }
     }
 
     onSubmit(form);
@@ -1616,6 +1660,12 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
         </div>
       )}
 
+      {profile && (
+        <p className="mb-3 text-xs text-slate-500">
+          Name, technology and experience come from the <a href={`#/c/${profile.id}`} className="font-semibold text-purple-600 underline">admission profile</a>. Changing the mobile updates it too, and the candidate signs again.
+        </p>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-start">
         {/* Name of Candidate */}
         <div className="flex flex-col gap-1">
@@ -1625,9 +1675,10 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
           <input
             type="text"
             value={form.name}
+            disabled={!!fromProfile.name}
             onChange={handleChange('name')}
             placeholder="Enter candidate name"
-            className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-200"
+            className="disabled:bg-slate-100 disabled:text-slate-500 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-200"
           />
         </div>
 
@@ -1680,7 +1731,9 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
           <label className="text-xs font-semibold text-slate-700"><i className="fa-solid fa-code mr-1.5 text-purple-500" aria-hidden="true" />
             <span className="text-red-500">*</span> Technology
           </label>
-          <TechMultiSelect value={form.technology} onChange={(technology) => setForm((prev) => ({ ...prev, technology }))} />
+          <div inert={!!fromProfile.technology} className={fromProfile.technology ? 'opacity-60' : ''}>
+            <TechMultiSelect value={form.technology} onChange={(technology) => setForm((prev) => ({ ...prev, technology }))} />
+          </div>
         </div>
 
         {/* Referred By dropdown - always visible in main form */}
@@ -1710,9 +1763,10 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
             type="text"
             inputMode="decimal"
             value={form.experience}
+            disabled={!!fromProfile.experience}
             onChange={handleChange('experience')}
             placeholder="0–20 (e.g., 2 or 2.5)"
-            className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-200"
+            className="disabled:bg-slate-100 disabled:text-slate-500 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-200"
           />
         </div>
 
@@ -1730,12 +1784,13 @@ function AdminEditCandidateForm({ candidate, hrs = [], onBack, onSubmit }) {
       <div className="mt-6 flex justify-end">
         <button
           type="submit"
+          disabled={saving}
           className="inline-flex items-center gap-2 justify-center rounded-full bg-sky-500 px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow hover:bg-sky-600"
         >
           <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/10 border border-white/40">
             <i className="fa-solid fa-floppy-disk text-[10px]" aria-hidden="true" />
           </span>
-          <span>Update Candidate</span>
+          <span>{saving ? 'Saving…' : 'Update Candidate'}</span>
         </button>
       </div>
     </form>

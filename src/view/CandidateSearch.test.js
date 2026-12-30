@@ -13,7 +13,9 @@ jest.mock('firebase/firestore', () => ({
   ...jest.requireActual('firebase/firestore'),
   collection: () => ({}), query: () => ({}), where: () => ({}), doc: () => ({}),
   onSnapshot: () => () => {},
+  addDoc: (...a) => mockAddDoc(...a),
 }));
+const mockAddDoc = jest.fn();
 jest.mock('../firebase/hrIndex', () => ({ getMyHrs: async () => [] }));
 jest.mock('../firebase/settingsService', () => ({
   ...jest.requireActual('../firebase/settingsService'),
@@ -73,4 +75,18 @@ test('Book Slot HR picker', async () => {
   expect(shown(names)).toEqual(['Sujeet']);
   fireEvent.change(box, { target: { value: 'infosys ' } });
   expect(shown(names)).toEqual(['Meera']);
+
+  // Admin changed the signed profile meanwhile: the rules refuse the booking and the profile is checked again.
+  sessionStorage.setItem('sb_user', JSON.stringify({ id: 'c1', name: 'Asha', mobile: '9000000011', role: 'candidate', admissionId: 'p1' }));
+  window.alert = jest.fn();
+  jest.spyOn(console, 'error').mockImplementation(() => {}); // jsdom has no page reload
+  mockAddDoc.mockRejectedValue(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+  fireEvent.mouseDown(screen.getAllByText('Meera')[0]);
+  const round = container.querySelector('select[name=round]');
+  set(round, [...round.options].map((o) => o.value).find(Boolean));
+  fireEvent.click(screen.getAllByRole('button', { name: 'Book My Slot' })[0]);
+  await flush(); await flush();
+  expect(mockAddDoc).toHaveBeenCalledTimes(1);
+  expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('sign it if asked'));
+  expect(JSON.parse(sessionStorage.getItem('sb_user')).admissionId).toBeUndefined();
 });

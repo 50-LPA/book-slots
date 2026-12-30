@@ -930,6 +930,7 @@ export async function syncCandidateDisplayNameOnEvents({
   mobile,
   firestoreId,
   candidateName,
+  previousMobile = '', // the login mobile was changed: their slots move to the new one
 } = {}) {
   const trimmedName = String(candidateName || '').trim();
   const matchKeys = getCandidateMatchKeys({ mobile, id: firestoreId, firestoreId });
@@ -946,6 +947,7 @@ export async function syncCandidateDisplayNameOnEvents({
       updates.push(
         updateDoc(doc(db, SLOTS_COLLECTION, docSnap.id), {
           candidateName: trimmedName,
+          ...(previousMobile && { candidateMobile: normalizeCandidateMobile(mobile) }),
           updatedAt: serverTimestamp(),
         }),
       );
@@ -953,11 +955,8 @@ export async function syncCandidateDisplayNameOnEvents({
   };
 
   const normalizedMobile = normalizeCandidateMobile(mobile);
-  if (normalizedMobile) {
-    const mobileSnap = await getDocs(
-      query(slotsRef, where('candidateMobile', '==', normalizedMobile)),
-    );
-    collectDocs(mobileSnap);
+  for (const m of [normalizedMobile, normalizeCandidateMobile(previousMobile)].filter(Boolean)) {
+    collectDocs(await getDocs(query(slotsRef, where('candidateMobile', '==', m))));
   }
 
   if (matchKeys.length <= 10) {

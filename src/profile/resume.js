@@ -265,15 +265,12 @@ export function applyStack(r, tech, months = 0) {
   return next
 }
 
-// Copies name, phone, companies and pass-out from a candidate into a resume, and adds skill groups for the resume's stack
+// Copies name, phone, email, companies and pass-out from a candidate into a resume, and adds skill groups for the resume's stack
 // that it doesn't have yet; everything else is kept.
 // Jobs follow the profile (newest first) but keep the role/bullets already written for the same company;
 // jobs added only in the resume stay after them. Education gets the pass-out year only when it has no entries.
 // An empty designation is set from the technologies.
-// c.syncStack (the candidate's own My Resume): their login record also sets the email and the technology stack.
-export function pullProfile(r0, c) {
-  const newStack = c.syncStack && c.tech?.length ? ordered(c.tech) : null
-  const r = newStack && newStack.join() !== stackOf(r0).join() ? applyStack(r0, newStack, totalMonths(c.companies ?? []) ?? 0) : r0
+export function pullProfile(r, c) {
   const old = r.experience ?? []
   const jobs = (c.companies ?? []).filter((j) => j.name?.trim())
     .sort((a, b) => (b.from ?? '').localeCompare(a.from ?? ''))

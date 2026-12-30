@@ -42,7 +42,7 @@ test('several companies and projects each get a row; missing text uses only reco
 test('an almost empty resume still gives a plan', () => assert.equal(naukriPlan({}, {}).length, 11))
 
 test('naukri opens only for a complete profile and resume', () => {
-  const profile = { name: 'A B', phone: '9000000000', visitDates: ['01-JAN-2026'], reference: 'R', parentsNo: '9000000001', parentsRel: 'Father', tech: ['Python'],
+  const profile = { name: 'A B', phone: '9000000000', visitDates: ['01-JAN-2026'], reference: 'R', parentsNo: '9000000001', parentsRel: 'Father', spouseNo: '9000000002', spouseRel: 'Sister', tech: ['Python'],
     passOuts: [{ type: 'graduation', date: '2020-05' }], expYears: '1', expMonths: '', ctc: '300000', companies: [{ name: 'X', from: '2025-01', to: '', present: true }], signature: 'data:' }
   const cv = { name: 'A B', designation: 'Dev', phone: '9000000000', email: 'a@b.co', location: 'Pune', dob: '4th Oct 2000', languages: 'Hindi', summary: ['a', 'b', 'c', 'd', 'e', 'f'],
     skills: [{ cat: 'A', items: 'SQL' }], experience: [{ company: 'X', role: 'Dev', start: 'Jan 2025', end: 'Present', bullets: 'Did x' }],

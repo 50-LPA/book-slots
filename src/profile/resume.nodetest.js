@@ -201,17 +201,11 @@ test('pull preview lists what would change', () => {
   assert.ok(lines.includes('Add job: Third Co (Jan 2018 – Jun 2018)'))
 })
 
-test("candidate's own pull (syncStack) also takes email and technology stack; admin pull doesn't", () => {
+test('a pull takes the email and keeps the stack chosen in the resume', () => {
   const r = fromProfile(candidate) // stack Python + ReactJS, no email
-  const admin = pullProfile(r, { ...candidate, tech: ['PHP'], email: 'x@y.com' })
-  assert.deepEqual(stackOf(admin), stackOf(r)) // admin: stack untouched
-  const own = pullProfile(r, { ...candidate, tech: ['PHP'], email: 'asha@mail.com', syncStack: true })
-  assert.deepEqual(stackOf(own), ['PHP'])
-  assert.equal(own.email, 'asha@mail.com')
-  assert.ok(own.skills.some((s) => /Laravel/.test(s.items))) // PHP skill groups follow the new stack
-  const changes = pullChanges(r, own)
-  assert.ok(changes.some((c) => c.startsWith('Technology stack:')) && changes.some((c) => c.startsWith('Email:')))
-  assert.deepEqual(pullChanges(own, pullProfile(own, { ...candidate, tech: ['PHP'], email: 'asha@mail.com', syncStack: true })), []) // pulling again: nothing
+  const pulled = pullProfile(r, { ...candidate, tech: ['PHP'], email: 'asha@mail.com' })
+  assert.deepEqual(stackOf(pulled), stackOf(r))
+  assert.equal(pulled.email, 'asha@mail.com')
 })
 
 test('standard Adysun projects follow the technology', () => {

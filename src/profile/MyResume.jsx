@@ -45,17 +45,13 @@ export default function MyResume({ mobile, candidate, onBack }) {
     rememberMine(phone, { ...profile, hasResume: true }) // reopening the tab shows this resume from the session copy
   }
 
-  // The logged-in candidate's own details (book-slots login record) on top of their saved profile (jobs, pass-out year).
-  // "Pull from profile" in the editor copies these into the resume, including email and technology stack.
-  const loginTech = techOf(candidate)
+  // The admission profile, as on the admin's side; the login record only fills in when there is no profile yet.
   const person = data && {
     companies: [],
     ...data.profile,
-    name: titleCase(candidate?.name || data.profile?.name),
+    name: titleCase(data.profile?.name || candidate?.name),
     phone,
-    email: String(candidate?.email ?? '').trim(),
-    tech: loginTech.length ? loginTech : data.profile?.tech,
-    syncStack: true,
+    tech: data.profile?.tech?.length ? data.profile.tech : techOf(candidate),
   }
   return (
     <div className="sp-root font-lato text-sm">

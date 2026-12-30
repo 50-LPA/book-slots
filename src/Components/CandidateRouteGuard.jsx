@@ -1,13 +1,65 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useCallback, useState, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { doc, getDoc, updateDoc, collection, query, where, getDocs, serverTimestamp } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { db, auth } from '../firebase/firebase';
 import CandidateDashboard from '../view/CandidateDashboard';
+import { clearSyncedCollections } from '../firebase/syncedCollection';
+import { forgetHrIndex } from '../firebase/hrIndex';
 import {
   fetchCandidateEventsFromFirestore,
   isCandidateInterviewOlderThanTwoWeeks,
 } from '../utils/candidateStatus';
+
+const MyAdmissionProfile = lazy(() => import('../profile/MyAdmissionProfile.jsx'));
+
+const session = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem('sb_user') || 'null') || {};
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * Until the candidate's admission profile is complete (admin) and signed (candidate), it is the only page they get.
+ * The signed profile's id is kept in the session, so this costs one read per login. firestore.rules check the
+ * signature again on every booking.
+ */
+function SignatureGate() {
+  const [admissionId, setAdmissionId] = useState(() => session().admissionId || '');
+  const onSigned = useCallback((id) => {
+    sessionStorage.setItem('sb_user', JSON.stringify({ ...session(), admissionId: id }));
+    setAdmissionId(id);
+  }, []);
+  if (admissionId) return <CandidateDashboard admissionId={admissionId} />;
+
+  const { mobile, name } = session();
+  const logout = () => {
+    sessionStorage.removeItem('sb_user');
+    clearSyncedCollections();
+    forgetHrIndex();
+    signOut(auth).catch(() => {});
+    window.location.replace('/login');
+  };
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <header className="mb-3 flex items-center justify-between gap-3 bg-blue-100 px-4 py-3 md:px-8">
+        <p className="truncate font-bold text-gray-900">
+          <i className="fa-solid fa-calendar-check mr-2 text-purple-600" aria-hidden="true" />Book Slots{name ? ` · ${name}` : ''}
+        </p>
+        <button type="button" onClick={logout} className="flex-none rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600">
+          <i className="fa-solid fa-right-from-bracket mr-1.5" aria-hidden="true" />Log Out
+        </button>
+      </header>
+      <main className="px-2 pb-4 sm:px-4 md:px-8">
+        <Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">Loading…</div>}>
+          <MyAdmissionProfile mobile={mobile} onSigned={onSigned} />
+        </Suspense>
+      </main>
+    </div>
+  );
+}
 
 /**
  * Route-level guard for /candidate-dashboard.
@@ -133,5 +185,5 @@ export default function CandidateRouteGuard() {
       </div>
     );
   }
-  return <CandidateDashboard />;
+  return <SignatureGate />;
 }

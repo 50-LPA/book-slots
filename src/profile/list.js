@@ -1,6 +1,7 @@
 // Candidate list maths: filters, sorting and paging. No React/Firebase, so `node --test` runs it.
 import { totalMonths, gapTotal } from './career.js'
 import { PHASES, advance, visitsOf } from './options.js'
+import { TECHNOLOGIES, canonicalTechs } from '../data/technologies.js'
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 
@@ -23,6 +24,17 @@ const updatedMs = (r) => r.updatedAt?.toDate?.().getTime() ?? 0
 export function mergeRows(rows, changed) {
   const ids = new Set(changed.map((r) => r.id))
   return [...changed, ...rows.filter((r) => !ids.has(r.id))].sort((a, b) => updatedMs(b) - updatedMs(a))
+}
+
+// What the login record (candidates) takes from the admission profile, the main record; a detail the profile lacks is left out.
+export function loginFields(p) {
+  const technology = canonicalTechs(p?.tech).filter((t) => TECHNOLOGIES.includes(t) && t !== 'Other')
+  const months = p ? expMonths(p) : 0
+  return {
+    ...(p?.name && { name: p.name }),
+    ...(technology.length && { technology }),
+    ...((months || p?.expYears || p?.expMonths) && { experience: String(+(months / 12).toFixed(2)) }),
+  }
 }
 
 export const EXP_OPTIONS = [['all', 'All Experience'], ['0-2', '0 – 2 yrs'], ['2-5', '2 – 5 yrs'], ['5+', '5+ yrs']]

@@ -31,3 +31,20 @@ export function advance(r) {
   const status = paid >= ADVANCE_DUE ? 'paid' : paid > 0 ? 'partial' : 'unpaid'
   return { paid, due: Math.max(ADVANCE_DUE - paid, 0), status }
 }
+
+// What the admin still has to fill in before the profile can be signed: [{ text, at }], at = the section (data-at in ProfileForm.jsx).
+// Not asked for: advance, phase; a fresher (0 experience) needs no
+// company or CTC. firestore.rules (profileComplete) check the same before accepting a candidate's signature.
+export function profileMissing(c) {
+  const has = (v) => !!String(v ?? '').trim()
+  const phone = (v) => /^\d{10}$/.test(v ?? '')
+  const works = Number(c.expYears || 0) + Number(c.expMonths || 0) > 0
+  return [
+    [has(c.name), 'Name', 'details'], [phone(c.phone), 'Mobile', 'details'], [(c.visitDates ?? []).some(has), 'Visit date', 'details'],
+    [has(c.reference), 'Reference', 'details'], [phone(c.parentsNo) && has(c.parentsRel), 'Parents number and relation', 'details'],
+    [phone(c.spouseNo) && has(c.spouseRel), 'Spouse / sibling number and relation', 'details'], [c.tech?.length, 'Technology', 'tech'],
+    [(c.passOuts ?? []).some((p) => p.type && has(p.date)) || has(c.passOut), 'Pass-out', 'career'],
+    [!works || ((c.companies ?? []).length && c.companies.every((x) => has(x.name) && has(x.from) && (x.present || has(x.to)))), 'Companies with dates', 'career'],
+    [has(c.expYears) || has(c.expMonths), 'Total experience', 'experience'], [!works || has(c.ctc), 'CTC', 'experience'],
+  ].filter(([ok]) => !ok).map(([, text, at]) => ({ text, at }))
+}

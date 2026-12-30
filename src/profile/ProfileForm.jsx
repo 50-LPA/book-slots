@@ -1,9 +1,9 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { showSection } from './fields.jsx'
 import { applySalary } from './salary.js'
-import { toast } from './toast.jsx'
+import { confirmAsk, toast } from './toast.jsx'
 import { useUnsaved } from './unsaved.js'
-import { ADVANCE_DUE, PHASES, TECH, advance, startPassOut, titleCase, withPassOuts } from './options.js'
+import { ADVANCE_DUE, PHASES, TECH, advance, profileMissing, startPassOut, titleCase, withPassOuts } from './options.js'
 import { ICONS, Icon } from './icons.jsx'
 import { Button, Card, CardHeader, Segmented } from './ui.jsx'
 import { CareerFields, CareerTimeline } from './Career.jsx'
@@ -42,7 +42,7 @@ const fmtDate = (d) => `${String(d.getDate()).padStart(2, '0')}-${MONTHS[d.getMo
 
 // One object holds the whole form; this is exactly what gets saved as a record.
 const newForm = (today = fmtDate(new Date())) => ({
-  name: '', phone: '', visitDates: [today], reference: '',
+  name: '', phone: '', email: '', visitDates: [today], reference: '',
   parentsNo: '', parentsRel: '', spouseNo: '', spouseRel: '',
   tech: [], expYears: '', expMonths: '',
   ctc: '', varPay: '', fixPay: '', inHand: '',
@@ -55,6 +55,9 @@ const newForm = (today = fmtDate(new Date())) => ({
   signedAt: '', // ISO time the candidate saved the signature
   signDate: today,
 })
+
+// Changing anything except these makes the candidate sign again.
+const signedPart = ({ advanceAmount: _a, phase: _p, signature: _s, signedAt: _t, ...rest }) => JSON.stringify(rest)
 
 const digits = (s) => s.replace(/\D/g, '')
 
@@ -272,12 +275,14 @@ function MyStats({ f }) {
 // `record` is a saved candidate (or undefined for a new one). `onSave(form)` resolves true when saved.
 // prefill: fields for a new record (e.g. phone from the book-slots candidate list); counts as unsaved.
 // mine: the candidate's own view (candidate dashboard): the A4 sheet only, read-only.
-export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, onSave, onBack, onDelete, onResume, showAt }) {
-  const [f, setF] = useState(() => withExperience(withPassOuts({ ...newForm(), ...record, ...prefill })))
-  const [saved, setSaved] = useState(() => (prefill ? withExperience(withPassOuts({ ...newForm(), ...record })) : f))
+// onSign({ signature, signedAt, signDate }): lets a read-only viewer sign, once; saved right away, final after that.
+export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, onSave, onSign, onBack, onDelete, onResume, showAt }) {
+  const [f, setF] = useState(() => withExperience({ ...newForm(), ...withPassOuts({ ...record, ...prefill }) }))
+  const [saved, setSaved] = useState(() => (prefill ? withExperience({ ...newForm(), ...withPassOuts({ ...record }) }) : f))
   const [saving, setSaving] = useState(false)
   const [signing, setSigning] = useState(false)
   const dirty = JSON.stringify(f) !== JSON.stringify(saved)
+  const canSign = !readOnly || (!!onSign && !f.signature)
   const set = (k) => (v) => setF((p) => ({ ...p, [k]: v }))
   const setSalary = (k) => (v) => setF((p) => applySalary(p, k, v))
   const setCompanies = (companies) => setF((p) => withExperience({ ...p, companies }))
@@ -293,15 +298,55 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
   const save = async () => {
     if (!f.name.trim()) return toast('Please enter the candidate name before saving.', { tone: 'error' })
     if (!f.passOuts.some((p) => p.type && /^\d{4}-\d{2}$/.test(p.date))) return toast('Please add at least one pass-out (type, month and year) before saving.', { tone: 'error' })
+    const edited = signedPart(f) !== signedPart(saved), signedNow = f.signature !== saved.signature
+    let form = f
+    if (edited && !signedNow) {
+      if (f.signature && !(await confirmAsk({ title: 'Save and ask for a new signature?', message: 'This profile is signed. Your changes remove the signature: the candidate signs again at next login and cannot book slots until then.', ok: 'Save' }))) return
+      form = { ...f, signature: '', signedAt: '' } // also when they signed after this page was opened: that was the older text
+    } else if (!signedNow) {
+      const { signature: _s, signedAt: _t, signDate: _d, ...rest } = f // only advance / phase: never touches their signature
+      form = rest
+    }
     setSaving(true)
     try {
-      if (await onSave(f)) setSaved(f)
+      if (await onSave(form)) {
+        const next = { ...f, ...form }
+        setSaved(next)
+        setF((p) => (p === f ? next : { ...p, signature: next.signature, signedAt: next.signedAt }))
+      }
     } catch (err) {
       toast('Could not save: ' + err.message, { tone: 'error' })
     } finally {
       setSaving(false)
     }
-  }  // Ctrl/Cmd + S saves.
+  }
+
+  const openSign = () => {
+    const missing = profileMissing(f)
+    if (missing.length) return toast(`Signature is accepted only when the profile is complete. Still to fill: ${missing.map((m) => m.text).join(', ')}.`, { tone: 'error', duration: 8000 })
+    setSigning(true)
+  }
+
+  const sign = async (png) => {
+    const signed = { signature: png, signedAt: new Date().toISOString(), signDate: fmtDate(new Date()) }
+    if (readOnly) {
+      if (saving || !(await confirmAsk({ title: 'Save this signature?', message: 'You can sign only once. It cannot be changed after saving.', ok: 'Save signature' }))) return
+      setSaving(true)
+      try {
+        await onSign(signed)
+      } catch (err) {
+        return toast('Could not save your signature: ' + err.message, { tone: 'error' }) // pad stays open to try again
+      } finally {
+        setSaving(false)
+      }
+      setSaved((p) => ({ ...p, ...signed }))
+      toast('Signature saved.')
+    }
+    setF((p) => ({ ...p, ...signed }))
+    setSigning(false)
+  }
+
+  // Ctrl/Cmd + S saves.
   useEffect(() => {
     const key = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!readOnly && dirty && !saving) save() }
@@ -324,6 +369,7 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
             border="border-gray-300" idle="text-gray-500 enabled:hover:bg-gray-50"
             activeClass={(v) => (v === 'confirmed' ? 'bg-emerald-500' : 'bg-gray-500') + ' text-white'} />
           <span className="px-1 text-xs text-gray-500">{readOnly ? 'View only' : dirty ? '● Unsaved changes' : record ? '✓ Saved' : ''}</span>
+          {readOnly && onSign && canSign && <Button icon={ICONS.signature} onClick={openSign}>Sign</Button>}
           {onDelete && <Button variant="danger" icon={ICONS.trash} onClick={onDelete}>Delete</Button>}
           {onResume && <Button variant="plain" icon={ICONS.document} onClick={onResume}>Resume</Button>}
           {readOnly
@@ -348,17 +394,25 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
       <form
         onKeyDown={nextOnEnter}
         onSubmit={(e) => e.preventDefault()}
-        inert={readOnly}
         className="mx-auto xl:mx-0 flex h-[297mm] w-[210mm] flex-col justify-between overflow-hidden bg-white p-[6mm] font-lato text-[11.5pt] leading-tight text-black mobile:h-auto mobile:w-full mobile:gap-7 mobile:p-4"
       >
+        <div className="contents" inert={readOnly}>
         {/* Candidate details */}
         <section data-at="details" className="grid grid-cols-[102mm_minmax(0,1fr)] gap-y-[4.5mm] text-[11.5pt] mobile:grid-cols-1 mobile:gap-y-5">
           <Field label="CANDIDATE NAME">
             <Text value={f.name} onChange={set('name')} onBlur={() => set('name')(titleCase(f.name))} autoFocus />
           </Field>
-          <Field label="CANDIDATE MOBILE">
-            <Phone value={f.phone} onChange={set('phone')} />
-          </Field>
+          <div className="relative">
+            <Field label="CANDIDATE MOBILE">
+              <Phone value={f.phone} onChange={set('phone')} />
+            </Field>
+            {/* In the row gap: the A4 sheet has no height to spare. */}
+            <label className="absolute inset-x-0 top-full mt-[0.5mm] flex gap-[1.5mm] text-[8.5pt] leading-none mobile:static mobile:mt-1 mobile:text-[9.5pt]">
+              <span className="text-gray-500">Email :</span>
+              <input type="email" data-optional maxLength={200} value={f.email} onChange={(e) => set('email')(e.target.value.trim())}
+                className="min-w-0 flex-1 bg-transparent outline-none invalid:text-red-600" />
+            </label>
+          </div>
           <Field label="VISIT DATES">
             <VisitDates value={f.visitDates} onChange={set('visitDates')} />
           </Field>
@@ -503,19 +557,21 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
           ))}
         </ol>
 
+        </div>
+
         {/* Signature */}
         <section data-at="signature" className="grid grid-cols-[102mm_minmax(0,1fr)] items-end pb-[4mm] text-[11.5pt] mobile:grid-cols-1 mobile:gap-y-6">
           <div className="flex flex-col-reverse gap-[4mm] font-bold">
             <span className="whitespace-nowrap">CANDIDATE SIGNATURE :</span>
-            <div className={`relative flex h-[20mm] min-w-0 items-end border-b border-dashed border-gray-300 ${readOnly ? '' : 'pr-[7mm]'}`}>
+            <div className={`relative flex h-[20mm] min-w-0 items-end border-b border-dashed border-gray-300 ${canSign ? 'pr-[7mm]' : ''}`}>
               {f.signature && <img src={f.signature} alt="Candidate signature" className="h-full max-w-full object-contain object-left" />}
               {f.signedAt && (
                 <span className="absolute -bottom-[3.6mm] left-0 whitespace-nowrap text-[7pt] font-normal text-gray-500">
                   Signed {new Date(f.signedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
                 </span>
               )}
-              {!readOnly && (
-                <button type="button" onClick={() => setSigning(true)}
+              {canSign && (
+                <button type="button" onClick={openSign}
                   aria-label={f.signature ? 'Re-sign' : 'Sign here'} title={f.signature ? 'Re-sign' : 'Sign here'}
                   className="group absolute inset-0 cursor-pointer rounded-sm hover:bg-brand-50/40">
                   <span className="absolute right-0 bottom-[1mm] flex h-[6mm] w-[6mm] items-center justify-center rounded-full border border-brand-300 bg-white text-brand-600 shadow-sm group-hover:bg-brand-50">
@@ -525,9 +581,11 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
               )}
             </div>
           </div>
-          <Field label="DATE OF SIGNATURE">
-            <DateText value={f.signDate} onChange={set('signDate')} />
-          </Field>
+          <div inert={readOnly}>
+            <Field label="DATE OF SIGNATURE">
+              <DateText value={f.signDate} onChange={set('signDate')} />
+            </Field>
+          </div>
         </section>
 
         <p className="text-center font-arial text-[10pt] text-gray-500">
@@ -540,10 +598,7 @@ export default function ProfileForm({ record, prefill, readOnly, mine, onEdit, o
         <Suspense fallback={null}>
         <SignaturePad
           onClose={() => setSigning(false)}
-          onSave={(png) => {
-            setF((p) => ({ ...p, signature: png, signedAt: new Date().toISOString(), signDate: fmtDate(new Date()) }))
-            setSigning(false)
-          }}
+          onSave={sign}
         />
         </Suspense>
       )}

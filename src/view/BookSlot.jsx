@@ -88,6 +88,7 @@ export default function BookSlot({
   candidateTechnologies = [],
   selectHrId = null,
   onSelectHrApplied = null,
+  admissionId = '',
 }) {
   const navigate = useNavigate();
   const [form, setForm] = useState({
@@ -616,6 +617,7 @@ export default function BookSlot({
       updatedAt: serverTimestamp(), // lets the admin's device copy pick it up (src/firebase/syncedCollection.js)
       candidateId,
       candidateMobile,
+      admissionId, // the signed admission profile; firestore.rules check its signature
       isApproved: false,
       hrId: hr.id || '',
       // Extra fields are safe for the existing app to ignore
@@ -634,6 +636,15 @@ export default function BookSlot({
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error('Failed to book slot:', err);
+      if (err?.code === 'permission-denied') {
+        // Usually the admission profile was changed or removed since login: check it again (CandidateRouteGuard).
+        const { admissionId: _old, ...session } = JSON.parse(sessionStorage.getItem('sb_user') || '{}');
+        // eslint-disable-next-line no-alert
+        alert('This booking was not accepted. Your admission profile will be checked again: please sign it if asked, or contact admin.');
+        sessionStorage.setItem('sb_user', JSON.stringify(session));
+        window.location.reload();
+        return;
+      }
       // eslint-disable-next-line no-alert
       alert('Failed to book slot. Please try again.');
     }

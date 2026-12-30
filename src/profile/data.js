@@ -7,12 +7,13 @@
 // Cost per sync: 2 reads + 1 per changed record (was: 1 per record, on every page load and every Refresh).
 import { useEffect, useState } from 'react'
 import {
-  Timestamp, addDoc, collection, doc, getCount, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, where, writeBatch,
+  Timestamp, collection, doc, getCount, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, where, writeBatch,
 } from 'firebase/firestore/lite'
 import { db, withTimeout } from './firebase.js'
 import { adminSetNaukriLogin, auth } from '../firebase/firebase'
 import { confirmAsk, toast } from './toast.jsx'
-import { mergeRows } from './list.js'
+import { syncCandidateDisplayNameOnEvents } from '../firebase/slotsService'
+import { loginFields, mergeRows } from './list.js'
 import { titleCase } from './options.js'
 import { canonicalTechs } from '../data/technologies.js'
 
@@ -21,6 +22,7 @@ const candidates = collection(db, 'admissionProfiles')
 // One resume per candidate, same id. Kept out of the candidate record so list syncs never download resumes;
 // the candidate only carries `hasResume: true` (set on the first save) for the Resumes tab.
 const resumes = collection(db, 'resumes')
+const logins = collection(db, 'candidates')
 const KEY = 'admission-profile:candidates'
 const FULL_EVERY = 7 * 24 * 60 * 60 * 1000 // full reload at least weekly (ms): deltas + the count check cover the rest
 
@@ -146,16 +148,41 @@ export async function findByPhone(phone, exceptId) {
   return other ? named({ id: other.id, ...other.data() }) : null
 }
 
+// Straight from the server (1 read): the device copy may miss a change made elsewhere. Two or more = duplicates.
+export const profilesByPhone = async (phone) =>
+  (await withTimeout(getDocs(query(candidates, where('phone', '==', phone), limit(3))))).docs.map(toRow)
+// The login account (book-slots candidate) with this mobile, or null.
+async function findLogin(phone) {
+  if (!/^\d{10}$/.test(phone ?? '')) return null
+  const d = (await withTimeout(getDocs(query(logins, where('mobile', '==', phone), limit(1))))).docs[0]
+  return d ? { ...d.data(), id: d.id } : null
+}
+
 // Saves the form. Only form fields are written: the list's `id` and the timestamps are never copied into the record.
-// merge keeps createdAt. Resolves the record's id.
+// merge keeps createdAt. The login account with the same mobile gets the name, technology and experience in the same write.
+// Resolves the record's id.
 export async function saveCandidate(id, form) {
   const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = form
   const data = { ...rest, name: titleCase(rest.name) }
-  const now = Timestamp.now()
-  if (id) {
-    await withTimeout(setDoc(doc(candidates, id), { ...data, updatedAt: serverTimestamp() }, { merge: true }))
-  } else {
-    id = (await withTimeout(addDoc(candidates, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }))).id
+  const before = id ? cached(id) ?? (await getCandidate(id)) : null
+  if (before?.phone && before.phone !== data.phone) {
+    const old = await findLogin(before.phone) // a changed mobile here would cut the login off from its profile
+    if (old) throw new Error(`${before.phone} is the login mobile of ${old.name || 'a candidate'}. Change it in Candidates → Edit, which updates both.`)
+  }
+  const login = await findLogin(data.phone)
+  const now = Timestamp.now(), isNew = !id
+  const ref = isNew ? doc(candidates) : doc(candidates, id)
+  id = ref.id
+  const batch = writeBatch(db)
+  batch.set(ref, { ...data, ...(isNew && { createdAt: serverTimestamp() }), updatedAt: serverTimestamp() }, { merge: true })
+  const { technology, ...same } = loginFields(data)
+  if (login) {
+    batch.set(doc(logins, login.id), { ...same, ...(technology && { technology: technology.join(', '), technologies: technology }), updatedAt: serverTimestamp() }, { merge: true })
+  }
+  await withTimeout(batch.commit())
+  if (login && same.name !== login.name) {
+    syncCandidateDisplayNameOnEvents({ mobile: data.phone, firestoreId: login.id, candidateName: same.name })
+      .catch((err) => toast('Saved, but the name on their slots was not updated: ' + err.message, { tone: 'error' }))
   }
   if (cache) {
     const old = cached(id)
@@ -167,7 +194,9 @@ export async function saveCandidate(id, form) {
 // Asks, deletes, then offers Undo for a few seconds (puts the same record back under the same id).
 // Resolves true if deleted.
 export async function removeCandidate(id, name) {
-  if (!(await confirmAsk({ title: `Delete ${name || 'this candidate'}?`, message: 'The record is removed for good. You can undo for a few seconds after.', ok: 'Delete', danger: true }))) return false
+  const login = await findLogin(cached(id)?.phone).catch(() => null)
+  const warn = login ? '\n\nThey have a login: without this profile they cannot use the app or book slots until a new one is completed and signed.' : ''
+  if (!(await confirmAsk({ title: `Delete ${name || 'this candidate'}?`, message: 'The record is removed for good. You can undo for a few seconds after.' + warn, ok: 'Delete', danger: true }))) return false
   let row, resume
   try {
     row = cached(id) ?? { ...(await getCandidate(id)), id } // kept for Undo
@@ -217,6 +246,9 @@ export function getMine(phone) {
   }
   return mine.get(phone)
 }
+// The candidate signs their own profile, once: firestore.rules reject any change to a saved signature.
+export const signMine = (id, { signature, signedAt, signDate }) =>
+  withTimeout(setDoc(doc(candidates, id), { signature, signedAt, signDate, updatedAt: serverTimestamp() }, { merge: true }))
 export const rememberMine = (phone, profile) => mine.set(phone, Promise.resolve(profile))
 
 // Resumes read this session, so reopening one (or copying its look, or Undo after delete) costs no read.

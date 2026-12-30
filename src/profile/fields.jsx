@@ -12,7 +12,7 @@ export function showSection(el) {
   if (!el) return
   if (el.tagName === 'DETAILS') el.open = true
   el.scrollIntoView({ block: el.offsetHeight > window.innerHeight * 0.8 ? 'start' : 'center' })
-  const empty = [...el.querySelectorAll('input:not([type=checkbox]):not([type=radio]), select, textarea')].find((x) => !x.value && !x.disabled && x.getClientRects().length)
+  const empty = [...el.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([data-optional]), select, textarea')].find((x) => !x.value && !x.disabled && x.getClientRects().length)
   empty?.focus({ preventScroll: true })
   el.animate?.([{ outline: '3px solid #f59e0b', outlineOffset: '4px' }, { outline: '3px solid transparent', outlineOffset: '4px' }], { duration: 3000, easing: 'ease-in' })
 }
