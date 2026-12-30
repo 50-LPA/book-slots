@@ -4,6 +4,7 @@ React (CRA) + Firebase app for booking interview slots. Hosted on Netlify (admin
 
 - `npm start` – dev server (needs the `REACT_APP_FIREBASE_*` keys in `.env`)
 - `npm test` – tests; `npm run test:profile` – admission profile/resume tests (node --test)
+- `npm run test:e2e` – admission profile flow in a real browser, on local emulators (needs java, the Firebase CLI and Chromium)
 - `npm run build` – production build, then a size/request budget check (`scripts/check-build-size.js`)
 - `firebase deploy --only firestore:rules` – security rules
 

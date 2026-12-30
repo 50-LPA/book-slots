@@ -5,7 +5,7 @@ React 19 (CRA) + Firebase (Auth, Firestore) + 3 Netlify Functions. Setup and scr
 
 ## Hard limits
 - **Firestore is on the free Spark plan, permanently** (50k reads/day; running out takes the app down). No whole-collection reads or long-lived collection listeners. Use the synced device copies (`src/firebase/syncedCollection.js`, `src/profile/data.js`); every write must set `updatedAt: serverTimestamp()` or those copies miss it.
-- **Don't open the live site, or a local app on the real `.env`, to test.** Both read production data. Use the emulators (below).
+- **Don't open the live site, or a local app on the real `.env`, to test.** Both read production data. Use `npm run test:e2e`.
 - Never commit `.env*` or `backups/` (personal data).
 - Commit, push and deploy only when the user asks.
 
@@ -45,8 +45,7 @@ Run these in parallel; each is quick:
 - `npm run test:profile`
 - `npm run build`
 - Rules: `firebase emulators:exec --project demo-x --only firestore "node <script>"` with a copy of `firestore.rules`, outside the repo.
-
-Full browser test without production: copy the app outside the repo with a dummy `.env` (`demo-…` project id), connect the Firestore, Firestore Lite and Auth SDKs to the emulators, serve `build/` and the functions from a small Node server, and drive headless Chromium. Those scripts are not in the repo.
+- `npm run test:e2e`: the admission profile flow in a real browser, as admin and candidate (`e2e/`). Uses a temporary copy on the emulators, never production. Run it after changing the lock, signing, candidate login/edit, profile saving or the rules. Screenshots: `e2e/out/`.
 
 In Jest, mock `react-router-dom` with `{ virtual: true }`.
 
