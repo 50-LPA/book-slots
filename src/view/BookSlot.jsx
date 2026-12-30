@@ -333,8 +333,8 @@ export default function BookSlot({
     if (isTechnologyRestricted && form.technology) {
       if (canonicalTech(h.technology) !== canonicalTech(form.technology)) return false;
     }
-    if (!hrQuery) return true;
-    const q = hrQuery.toLowerCase();
+    const q = hrQuery.trim().toLowerCase();
+    if (!q) return true;
     return (h.name || '').toLowerCase().includes(q) || (h.company || '').toLowerCase().includes(q);
   });
 

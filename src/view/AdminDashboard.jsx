@@ -4971,8 +4971,10 @@ export default function AdminDashboard() {
       }
       if (slotFilter === 'approved' && status !== 'Approved') return false;
       if (slotFilter === 'rejected' && status !== 'Rejected') return false;
-      if (slotSearch.trim()) {
-        const q = slotSearch.toLowerCase();
+      const q = slotSearch.trim().toLowerCase();
+      if (q) {
+        // Only a typed number searches mobiles: '' (from a name) would match every mobile, "More 2" any with a 2.
+        const digits = /^[\d\s+()-]+$/.test(q) ? q.replace(/\D/g, '') : '';
         const candidateName = (slot.candidateName || '').toLowerCase();
         const candidateMobile = normalizeCandidateMobile(
           slot.candidateMobile || slot.candidateId || '',
@@ -4981,7 +4983,7 @@ export default function AdminDashboard() {
         if (
           !candidateName.includes(q) &&
           !company.includes(q) &&
-          !candidateMobile.includes(q.replace(/\D/g, ''))
+          !(digits && candidateMobile.includes(digits))
         ) {
           return false;
         }
@@ -5023,8 +5025,8 @@ export default function AdminDashboard() {
         const ref = (c.referredBy || '').toLowerCase();
         if (!ref.includes('vishal')) return false;
       }
-      if (candidateSearch.trim()) {
-        const q = candidateSearch.toLowerCase();
+      const q = candidateSearch.trim().toLowerCase();
+      if (q) {
         if (!c.name.toLowerCase().includes(q) && !c.mobile.includes(q)) {
           return false;
         }

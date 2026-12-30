@@ -862,8 +862,8 @@ function MySlots({ slots = [], onBookNewSlot, onBackToHome, hrList = [], hasPend
   }, [slots]);
 
   const filteredSlots = useMemo(() => {
-    if (!slotSearch.trim()) return slots;
-    const q = slotSearch.toLowerCase();
+    const q = slotSearch.trim().toLowerCase();
+    if (!q) return slots;
     return slots.filter((slot) => {
       return (
         String(slot.company || slot.companyName || '').toLowerCase().includes(q) ||
