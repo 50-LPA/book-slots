@@ -51,6 +51,6 @@ In Jest, mock `react-router-dom` with `{ virtual: true }`.
 
 ## Run and deploy
 - Local: `netlify functions:serve --port 9999`, then `PORT=3001 FUNCTIONS_URL=http://localhost:9999 npm start`. Without `FUNCTIONS_URL`, functions go to the live site. This uses production data.
-- Git push does not deploy. Live = `firebase deploy --only firestore:rules`, then `netlify deploy --prod --dir=build` (builds by itself).
+- **Pushing `main` to GitHub deploys the site** (Netlify builds it, about a minute). It does not deploy the rules: `firebase deploy --only firestore:rules`, before the push when the app needs them. By hand: `netlify deploy --prod --dir=build`.
 - When rules and app change together, deploy or roll back both together. The site before `c58ed9c` cannot book under the current rules.
 - Verify through the Netlify API (`netlify api getSite`), not by opening the site.
